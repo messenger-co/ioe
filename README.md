@@ -39,6 +39,9 @@ Sign-in goes through IOE's own sign-in page in a browser window kept off screen;
 something (a phone check, for example) the window is shown. After that each test is done with the
 same requests the website and the games send: open the exam, start, answer, finish, record.
 
+While a sign-in or run is going, the app asks Windows to keep the computer and screen on, so an
+idle standby cannot cut a test in half. Closing the lid or pressing the power button still sleeps.
+
 ## How an answer is chosen
 
 1. Answers IOE already marked correct, saved on your PC.

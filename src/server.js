@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import { readFileSync, rmSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { Account, NeedsPassword, profileDirFor } from './account.js';
+import { keepAwake } from './awake.js';
 import { createGroq } from './groq.js';
 import { createIoe } from './ioe.js';
 import { runRounds } from './runner.js';
@@ -189,6 +190,7 @@ function pump() {
       pump();
     });
   }
+  keepAwake(running > 0 || signing);
 }
 
 function stop(item) {
