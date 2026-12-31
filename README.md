@@ -67,13 +67,13 @@ Measured on grades 6 to 8, 2026-12-31. IOE can change games at any time.
 | tai-tao-san-ho | listening choice | read from game code |
 | chinh-phuc-fansipan | picture blank | accepted by IOE |
 | cuon-giay-bi-an | passage with word bank | accepted by IOE |
-| thuy-thu | passage with word bank | read from game code |
+| thuy-thu | passage with word bank | accepted by IOE |
 | le-nghinh-ong | listening true/false | read from game code |
-| ltv | listening true/false | read from game code |
+| ltv | listening true/false | accepted by IOE |
 | luyen-nghe-cung-caradoc | listening passage, choice | accepted by IOE |
 | thanh-pho-xanh | listening choice | accepted by IOE |
 | chien-binh-heo-hong | passage with word bank | accepted by IOE |
-| chien-binh-heo-hong | sentences sharing a word list | read from game code |
+| chien-binh-heo-hong | sentences sharing a word list | accepted by IOE |
 | lau-dai-tren-may | passage, choice per gap | accepted by IOE |
 
 The optional speaking test is never run. A game that is not in this table stops the run before
