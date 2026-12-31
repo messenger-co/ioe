@@ -3,8 +3,10 @@ import { readFileSync, rmSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { Account, NeedsPassword, profileDirFor } from './account.js';
 import { createGroq } from './groq.js';
-import { runAccount } from './runner.js';
-import { DATA, DEFAULTS, load, save } from './store.js';
+import { createIoe } from './ioe.js';
+import { runRounds } from './runner.js';
+import { protect, unprotect } from './secrets.js';
+import { DATA, load, loadConfig, save } from './store.js';
 
 const PORT = Number(process.env.PORT) || 8377;
 const URL_HERE = `http://127.0.0.1:${PORT}`;
@@ -15,25 +17,30 @@ const FILES = {
   '/styles.css': ['styles.css', 'text/css; charset=utf-8'],
 };
 
-const config = { ...DEFAULTS, ...load('config.json', DEFAULTS) };
-config.accounts = config.accounts.filter((entry) => entry?.username);
+const config = loadConfig();
 const bank = load('bank.json', {});
 const logs = [];
-const queue = [];
-const live = new Map(); // username -> { account, phase, message }
-let runningJob = null;
+const live = new Map(); // username -> what this session knows about the account
+const runQueue = [];
+const signQueue = [];
+let running = 0;
+let signing = false;
+
+const saveConfig = () => save('config.json', config);
 
 const log = (who, message) => {
   const line = `${new Date().toLocaleTimeString('en-GB')} ${who}: ${message}`;
   logs.push(line);
-  if (logs.length > 500) logs.shift();
+  if (logs.length > 600) logs.shift();
   console.log(line);
 };
 
-const groqFromConfig = () => {
-  const key = config.groqKey || process.env.GROQ_API_KEY;
+const keys = () => (config.groqKeys.length ? config.groqKeys : [process.env.GROQ_API_KEY].filter(Boolean));
+
+const groqFromConfig = (who) => {
   const { chatModel, visionModel, sttModel } = config;
-  return key ? createGroq({ key, chatModel, visionModel, sttModel }) : null;
+  const onWait = (seconds) => log(who, `groq free limit reached, waiting ${seconds}s`);
+  return keys().length ? createGroq({ keys: keys(), chatModel, visionModel, sttModel, onWait }) : null;
 };
 
 function learn(confirmed) {
@@ -42,19 +49,23 @@ function learn(confirmed) {
 }
 
 const STEPS = {
-  browser: 'opening the browser',
-  ioe: 'opening ioe',
-  typing: 'filling in the sign-in form',
+  browser: 'opening the hidden browser',
+  ioe: 'connecting to ioe',
+  typing: 'signing in',
   waiting: 'waiting for ioe',
-  user: 'ioe needs something from you, finish it in the edge window',
+  user: 'ioe needs something from you, finish it in the window that appeared',
 };
+
+const BUSY = ['signing-in', 'waiting', 'running', 'stopping'];
+const saved = (username) => config.accounts.find((account) => account.username === username);
 
 function entry(username) {
   let item = live.get(username);
   if (!item) {
-    item = { phase: 'signed-out', step: '', message: '' };
+    item = { username, phase: 'idle', step: '', message: '', dashboard: null, progress: null, stop: false };
     item.account = new Account(username, {
       dataDir: DATA,
+      visible: () => config.showWindow,
       onStep: (step) => {
         item.step = step;
         log(username, STEPS[step]);
@@ -65,177 +76,268 @@ function entry(username) {
   return item;
 }
 
-const busy = (item) => ['signing-in', 'queued', 'running', 'stopping', 'refreshing'].includes(item.phase);
-
-function remember(username, name) {
-  const known = config.accounts.find((other) => other.username === username);
-  if (!known) config.accounts.push({ username, name });
-  else known.name = name || known.name;
-  save('config.json', config);
+// The stored password is only decrypted when an account is about to be used.
+async function loadPassword(item) {
+  const secret = saved(item.username)?.secret;
+  if (!item.account.hasPassword && secret) item.account.setPassword(await unprotect(secret));
 }
 
-// Sign-in and refresh run in the background; the page follows them through /api/state.
-function inBackground(username, phase, work) {
-  const item = entry(username);
-  if (busy(item)) throw new Error('this account is busy');
-  Object.assign(item, { phase, step: '', message: '' });
-  work(item.account)
-    .then(() => {
-      item.phase = 'signed-in';
-      remember(username, item.account.dashboard?.profile.name ?? '');
-    })
-    .catch((error) => {
-      item.phase = error instanceof NeedsPassword ? 'need-password' : 'error';
-      item.message = error.message;
-      log(username, `stopped: ${error.message}`);
-      if (!item.account.dashboard) item.account.close().catch(() => {});
-    });
+function summarise(item) {
+  const account = saved(item.username);
+  const { dashboard } = item;
+  if (!account || !dashboard) return;
+  account.name = dashboard.profile.name || account.name;
+  const needed = dashboard.tests.filter((test) => !test.optional);
+  account.summary = {
+    round: dashboard.currentRound,
+    tests: needed.filter((test) => test.attempts).length,
+    roundsDone: dashboard.totals.done,
+    score: dashboard.totals.score,
+  };
+  saveConfig();
 }
 
-async function pump() {
-  if (runningJob || !queue.length) return;
-  runningJob = queue.shift();
-  const { username } = runningJob;
-  const item = entry(username);
-  const say = (message) => log(username, message);
-  item.phase = 'running';
+function progressFor(item) {
+  const find = (n) => item.progress.tests.find((test) => test.n === n);
+  return {
+    round(round, tests) {
+      item.progress = {
+        round,
+        tests: tests.map((test) => ({ n: test.n, state: test.attempts ? 'done' : 'todo', score: test.attempts ? test.score : null })),
+      };
+    },
+    test(n, change) {
+      Object.assign(find(n) ?? {}, change);
+    },
+  };
+}
+
+async function refresh(item) {
+  item.dashboard = await createIoe(item.account).dashboard();
+  summarise(item);
+}
+
+// Runs one job with the account's browser open only while it lasts.
+async function perform(item, kind) {
+  item.message = '';
+  item.connected = false;
+  item.account.resume();
   try {
-    item.message = await runAccount({
-      account: item.account,
-      settings: { ...config },
-      bank,
-      groq: groqFromConfig(),
-      log: say,
-      stopRequested: () => runningJob.stop,
-      learn,
-      dump: (exam) => save(`unknown/${exam.slug.replace(/[^\w-]/g, '')}.json`, exam),
-    });
-    say(item.message);
-    item.phase = 'signed-in';
+    await loadPassword(item);
+    await item.account.connect();
+    await refresh(item);
+    item.connected = true;
+    if (kind === 'signin') {
+      log(item.username, 'SIGNED IN!');
+      item.phase = 'ready';
+    } else {
+      const result = await runRounds({
+        ioe: createIoe(item.account),
+        settings: structuredClone(config),
+        bank,
+        groq: groqFromConfig(item.username),
+        log: (message) => log(item.username, message),
+        stopRequested: () => item.stop,
+        learn,
+        dump: (exam) => save(`unknown/${exam.slug.replace(/[^\w-]/g, '')}.json`, exam),
+        progress: progressFor(item),
+      });
+      item.message = result.message;
+      item.phase = result.stopped ? 'stopped' : 'done';
+      log(item.username, result.message);
+      await refresh(item);
+    }
   } catch (error) {
-    item.message = error.message;
-    item.phase = item.account.signedIn ? 'signed-in' : 'error';
-    say(`stopped: ${error.message}`);
+    if (item.stop) {
+      item.message = '';
+      item.phase = 'stopped';
+      log(item.username, 'stopped');
+    } else {
+      item.message = error.message;
+      item.phase = error instanceof NeedsPassword ? 'need-password' : 'error';
+      log(item.username, `stopped: ${error.message}`);
+    }
+    // A password IOE refused must not be tried again on every start.
+    if (error.rejected && saved(item.username)?.secret) {
+      delete saved(item.username).secret;
+      saveConfig();
+    }
+    if (kind === 'run' && !item.stop) await refresh(item).catch(() => {});
   } finally {
-    runningJob = null;
-    pump();
+    item.step = '';
+    item.stop = false;
+    await item.account.close().catch(() => {});
   }
 }
 
+// Sign-ins go one at a time; runs go `parallel` at a time.
+function pump() {
+  if (!signing && signQueue.length) {
+    signing = true;
+    const item = signQueue.shift();
+    perform(item, 'signin').finally(() => {
+      signing = false;
+      pump();
+    });
+  }
+  while (running < config.parallel && runQueue.length) {
+    const item = runQueue.shift();
+    running += 1;
+    item.phase = 'running';
+    perform(item, 'run').finally(() => {
+      running -= 1;
+      pump();
+    });
+  }
+}
+
+function stop(item) {
+  const queue = [runQueue, signQueue].find((list) => list.includes(item));
+  if (queue) {
+    queue.splice(queue.indexOf(item), 1);
+    item.phase = 'stopped';
+    return;
+  }
+  if (!['signing-in', 'running'].includes(item.phase)) return;
+  item.stop = true;
+  item.phase = 'stopping';
+  // Once tests are under way the current one is finished first. Before that, drop it now.
+  if (item.connected) log(item.username, 'will stop after the current test is submitted');
+  else item.account.cancel();
+}
+
+function signIn(username) {
+  const item = entry(username);
+  if (BUSY.includes(item.phase)) return;
+  item.phase = 'signing-in';
+  signQueue.push(item);
+  pump();
+}
+
 function publicState() {
-  const names = new Set([...config.accounts.map((account) => account.username), ...live.keys()]);
   return {
     settings: {
-      hasKey: Boolean(config.groqKey || process.env.GROQ_API_KEY),
+      keyCount: keys().length,
       chatModel: config.chatModel,
       visionModel: config.visionModel,
       sttModel: config.sttModel,
-      delayMin: config.delayMin,
-      delayMax: config.delayMax,
+      timing: config.timing,
       autoRecord: config.autoRecord,
-      maxRounds: config.maxRounds,
+      roundsPerRun: config.roundsPerRun,
+      parallel: config.parallel,
+      showWindow: config.showWindow,
     },
-    accounts: [...names].map((username) => {
-      const item = live.get(username);
-      const known = config.accounts.find((account) => account.username === username);
+    accounts: config.accounts.map((account) => {
+      const item = live.get(account.username);
       return {
-        username,
-        name: known?.name ?? '',
-        // false while a first sign-in has not succeeded, e.g. a mistyped username
-        saved: Boolean(known),
-        phase: item?.phase ?? 'signed-out',
+        username: account.username,
+        name: account.name ?? '',
+        hasSaved: Boolean(account.secret),
+        summary: account.summary ?? null,
+        phase: item?.phase ?? 'idle',
         step: item?.step ?? '',
         message: item?.message ?? '',
-        dashboard: item?.account.dashboard ?? null,
+        progress: item?.progress ?? null,
+        dashboard: item?.dashboard ?? null,
       };
     }),
-    banked: Object.keys(bank).length,
     logs,
   };
 }
 
-function usernameFrom(body) {
-  const username = typeof body.username === 'string' ? body.username.trim() : '';
-  if (!username || username.length > 60 || /[\r\n\t]/.test(username)) throw new Error('enter your ioe username');
-  return username;
+function usernames(body) {
+  const list = Array.isArray(body.usernames) ? body.usernames : [];
+  return list.filter((username) => saved(username));
 }
 
 const clamp = (value, low, high, fallback) =>
   Number.isFinite(Number(value)) ? Math.min(high, Math.max(low, Number(value))) : fallback;
 
-const actions = {
-  '/api/login': (body) => {
-    const username = usernameFrom(body);
-    const { password } = body;
-    if (typeof password !== 'string' || password.length < 6 || password.length > 100) {
-      throw new Error('the password has at least 6 characters');
+async function addAccounts({ accounts, save: keep }) {
+  if (!Array.isArray(accounts) || !accounts.length || accounts.length > 50) throw new Error('add 1 to 50 accounts');
+  const clean = accounts.map(({ username, password }) => {
+    const name = typeof username === 'string' ? username.trim() : '';
+    if (!name || name.length > 60 || /[\r\n\t|]/.test(name)) throw new Error('enter your ioe username');
+    if (typeof password !== 'string' || password.length < 6 || password.length > 100 || /[\r\n]/.test(password)) {
+      throw new Error(`${name}: the password has at least 6 characters`);
     }
-    inBackground(username, 'signing-in', (account) => account.signIn(password).then(() => log(username, 'SIGNED IN!')));
-  },
-  // A saved account may still be signed in inside its browser profile.
-  '/api/open': (body) => {
-    const username = usernameFrom(body);
-    inBackground(username, 'signing-in', (account) => account.signIn().then(() => log(username, 'SIGNED IN!')));
-  },
-  '/api/refresh': (body) => {
-    const username = usernameFrom(body);
-    if (!live.get(username)?.account.dashboard) throw new Error('sign in first');
-    inBackground(username, 'refreshing', (account) => account.refresh());
-  },
-  '/api/run': (body) => {
-    const username = usernameFrom(body);
-    const item = live.get(username);
-    if (!item?.account.dashboard) throw new Error('sign in first');
-    if (busy(item)) throw new Error('this account is busy');
-    Object.assign(item, { phase: 'queued', message: '' });
-    queue.push({ username, stop: false });
+    return { username: name, password };
+  });
+  for (const { username, password } of clean) {
+    const item = entry(username);
+    if (BUSY.includes(item.phase)) throw new Error(`${username} is busy`);
+    let account = saved(username);
+    if (!account) {
+      account = { username, name: '' };
+      config.accounts.push(account);
+    }
+    if (keep) account.secret = await protect(password);
+    else delete account.secret;
+    item.account.setPassword(password);
+    saveConfig();
+    signIn(username);
+  }
+}
+
+const actions = {
+  '/api/add': addAccounts,
+  '/api/signin': (body) => usernames(body).forEach(signIn),
+  '/api/start': (body) => {
+    for (const username of usernames(body)) {
+      const item = entry(username);
+      if (BUSY.includes(item.phase)) continue;
+      Object.assign(item, { phase: 'waiting', message: '', progress: null, stop: false });
+      runQueue.push(item);
+    }
     pump();
   },
   '/api/stop': (body) => {
-    const username = usernameFrom(body);
-    const waiting = queue.findIndex((job) => job.username === username);
-    if (waiting >= 0) {
-      queue.splice(waiting, 1);
-      entry(username).phase = 'signed-in';
-    } else if (runningJob?.username === username) {
-      runningJob.stop = true;
-      entry(username).phase = 'stopping';
-      log(username, 'will stop after the current test is submitted');
+    for (const username of usernames(body)) stop(entry(username));
+  },
+  '/api/remove': async (body) => {
+    for (const username of usernames(body)) {
+      const item = live.get(username);
+      if (item?.connected && ['running', 'stopping'].includes(item.phase)) throw new Error(`stop ${username} first`);
+      if (item) {
+        stop(item);
+        await item.account.cancel(); // lets go of the browser profile
+      }
+      config.accounts = config.accounts.filter((account) => account.username !== username);
+      live.delete(username);
+      saveConfig();
+      rmSync(profileDirFor(DATA, username), { recursive: true, force: true, maxRetries: 3 });
     }
   },
-  '/api/signout': async (body) => {
-    const username = usernameFrom(body);
-    const item = live.get(username);
-    if (!item) return;
-    if (['queued', 'running', 'stopping'].includes(item.phase)) throw new Error('stop the run first');
-    await item.account.close();
-    live.delete(username);
-  },
-  '/api/forget': async (body) => {
-    const username = usernameFrom(body);
-    await actions['/api/signout']({ username });
-    config.accounts = config.accounts.filter((account) => account.username !== username);
-    save('config.json', config);
-    rmSync(profileDirFor(DATA, username), { recursive: true, force: true, maxRetries: 3 });
-  },
   '/api/settings': (body) => {
-    if (typeof body.groqKey === 'string' && body.groqKey.trim()) config.groqKey = body.groqKey.trim();
+    if (typeof body.groqKeys === 'string' && body.groqKeys.trim()) {
+      config.groqKeys = body.groqKeys.split(/[\s,]+/).filter(Boolean).slice(0, 10);
+    }
     for (const field of ['chatModel', 'visionModel', 'sttModel']) {
       if (typeof body[field] === 'string' && body[field].trim()) config[field] = body[field].trim();
     }
-    config.delayMin = clamp(body.delayMin, 1, 30, config.delayMin);
-    config.delayMax = clamp(body.delayMax, config.delayMin, 30, Math.max(config.delayMin, config.delayMax));
-    config.maxRounds = Math.round(clamp(body.maxRounds, 1, 35, config.maxRounds));
+    for (const [type, range] of Object.entries(body.timing ?? {})) {
+      if (!Object.hasOwn(config.timing, type) || !Array.isArray(range)) continue;
+      const min = clamp(range[0], 5, 600, config.timing[type][0]);
+      config.timing[type] = [min, clamp(range[1], min, 600, min)];
+    }
+    config.roundsPerRun = Math.round(clamp(body.roundsPerRun, 1, 35, config.roundsPerRun));
+    config.parallel = Math.round(clamp(body.parallel, 1, 3, config.parallel));
     if (typeof body.autoRecord === 'boolean') config.autoRecord = body.autoRecord;
-    save('config.json', config);
+    if (typeof body.showWindow === 'boolean') config.showWindow = body.showWindow;
+    saveConfig();
+    pump();
   },
   '/api/test-key': async () => {
-    const groq = groqFromConfig();
-    if (!groq) throw new Error('no key saved');
-    const models = await groq.models();
-    const missing = [config.chatModel, config.visionModel, config.sttModel].filter((model) => !models.includes(model));
-    if (missing.length) throw new Error(`the key works, but these models are not available: ${missing.join(', ')}`);
-    log('groq', 'key and all models work');
+    const all = keys();
+    if (!all.length) throw new Error('no groq key saved');
+    const { chatModel, visionModel, sttModel } = config;
+    for (const [index, key] of all.entries()) {
+      const models = await createGroq({ keys: [key], chatModel, visionModel, sttModel }).models()
+        .catch((error) => { throw new Error(`key ${index + 1}: ${error.message}`); });
+      const missing = [chatModel, visionModel, sttModel].filter((model) => !models.includes(model));
+      if (missing.length) throw new Error(`key ${index + 1} works, but has no ${missing.join(', ')}`);
+    }
+    log('groq', `${all.length} key(s) and all models work`);
   },
 };
 
@@ -243,7 +345,7 @@ async function readJson(req) {
   let raw = '';
   for await (const chunk of req) {
     raw += chunk;
-    if (raw.length > 10_000) throw new Error('request too large');
+    if (raw.length > 30_000) throw new Error('request too large');
   }
   try {
     return JSON.parse(raw || '{}');

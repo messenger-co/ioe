@@ -1,7 +1,7 @@
 # IOE Manager (unofficial)
 
-A local app for IOE `tự luyện` rounds: sign in with your IOE account, see every round with its
-score and time, and auto-run the 4 tests of your current round.
+A local app for IOE `tự luyện` rounds: add one or many IOE accounts, press Start, and it runs
+the 4 tests of each account's current round through IOE's own API, with a live progress screen.
 
 **Download page:** https://messenger-co.github.io/ioe/
 
@@ -15,25 +15,34 @@ no packages to install.
 
 1. [Download the ZIP](https://github.com/messenger-co/ioe/archive/refs/heads/main.zip) and unzip it.
 2. Double-click `start.bat`. It opens http://127.0.0.1:8377.
-3. Sign in with your IOE username and password. You should see **SIGNED IN!**
-4. In settings (⚙) save your [Groq API key](https://console.groq.com/keys) and press **Test key**.
-5. Press **Run this round**.
+3. In settings (⚙) save your [Groq API key](https://console.groq.com/keys) and press **Test keys**.
+4. Press **+ Add**, enter an IOE username and password (or many, one `username|password` per line).
+5. Press **Start**.
 
 From a terminal: `node src/server.js --open`.
 
-Do not open the same account anywhere else while it runs.
+IOE allows one login per account: signing in elsewhere ends the app's session, and the other way
+round. Do not run one account in two places.
 
 ## Features
 
-- Sign in by username and password; several accounts, with **Start all**
-- Your round, rounds done, total score and time, a chart and table of all rounds, CSV export
-- Auto-run with a delay per answer; optionally record the result and go on to later rounds
-- English and Vietnamese, light and dark, works on narrow windows
+- Several accounts: start, stop or remove them one by one or all selected, with status filters
+- Live view of the 4 tests of the tracked account, and a system log
+- Optional: record the result when the 4 tests are done and go on to later rounds
+- Seconds per test can be set for each question type; several Groq keys can share the load
+- Every round with score, time and date, a chart and CSV export
+- English and Vietnamese, light and dark
+
+## How it works
+
+Sign-in goes through IOE's own sign-in page in a browser window kept off screen; if IOE asks for
+something (a phone check, for example) the window is shown. After that each test is done with the
+same requests the website and the games send: open the exam, start, answer, finish, record.
 
 ## How an answer is chosen
 
 1. Answers IOE already marked correct, saved on your PC.
-2. The exam data itself: matching pairs, and rewrite words that fit the blanks in only one way.
+2. The exam data itself: matching pairs, and missing words that fit the gaps in only one way.
 3. Groq: Whisper for audio, a picture model for picture blanks, a text model for the rest.
    Letter counts and options are checked before anything is sent.
 
@@ -41,33 +50,37 @@ A test is only started once every question has a valid answer.
 
 ## Games
 
-Measured on grade 8, 2026-12-31. IOE can change games at any time.
+Measured on grades 6 and 8, 2026-12-31. IOE can change games at any time.
 
 | game | questions | status |
 |---|---|---|
-| chim-hai-tao | true/false, choice | format accepted by IOE (round 17) |
-| hanh-tinh-tim | sentence rewrite | format accepted by IOE (round 17) |
-| ghep-cap | matching | format accepted by IOE (round 17) |
-| don-rac-bai-bien | listening blank | format accepted by IOE (round 17) |
-| tai-tao-san-ho | listening choice | read from game code, not submitted yet (round 18) |
-| chinh-phuc-fansipan | picture blank | read from game code, not submitted yet (round 18) |
-| cuon-giay-bi-an | passage with word bank | read from game code, not submitted yet (round 18) |
+| chim-hai-tao | true/false, choice | accepted by IOE |
+| hanh-tinh-tim | sentence rewrite | accepted by IOE |
+| ghep-cap | matching | accepted by IOE |
+| don-rac-bai-bien | listening | accepted by IOE |
+| tham-hiem-dai-duong | passage, partial words | accepted by IOE |
+| bach-tuoc-thu-ngoc | sentence order | accepted by IOE |
+| tai-tao-san-ho | listening choice | read from game code |
+| chinh-phuc-fansipan | picture blank | read from game code |
+| cuon-giay-bi-an | passage with word bank | read from game code |
+| le-nghinh-ong | listening true/false | read from game code |
 
-The optional speaking test is never run. An unknown game or question type stops the run before
-the test starts and saves the exam under `.ioe-manager\unknown`.
+The optional speaking test is never run. A game that is not in this table stops the run before
+that test starts and saves the exam under `.ioe-manager\unknown`.
 
 ## Privacy
 
-- Your password is typed into IOE's own sign-in page by the app and kept in memory only. It is
-  never written to disk or logged.
+- A password is typed into IOE's own sign-in page by the app. If you tick "save password" it is
+  stored encrypted with Windows (DPAPI), readable only by your Windows user. Otherwise it stays in
+  memory. It is never logged.
 - The app listens on 127.0.0.1 only.
-- `%USERPROFILE%\.ioe-manager` holds your Groq key (plain text), signed-in browser profiles and
+- `%USERPROFILE%\.ioe-manager` holds your Groq keys (plain text), signed-in browser profiles and
   saved answers. Do not share that folder.
 - Exam text, audio links and picture links are sent to Groq when AI is needed.
 
 ## Tiếng Việt
 
-Ứng dụng chạy trên máy của bạn để làm vòng tự luyện IOE. Cài Node.js 22+, tải ZIP, giải nén,
-nhấp đúp `start.bat`, đăng nhập bằng tài khoản IOE. Mật khẩu chỉ gửi tới trang đăng nhập của IOE
-và không được lưu lại. Đây là công cụ không chính thức; dùng công cụ tự động có thể vi phạm quy
-định và bị khoá tài khoản.
+Ứng dụng chạy trên máy của bạn để làm vòng tự luyện IOE cho một hoặc nhiều tài khoản. Cài
+Node.js 22+, tải ZIP, giải nén, nhấp đúp `start.bat`, thêm khoá Groq trong cài đặt, bấm
+**+ Thêm** để đăng nhập, rồi bấm **Chạy**. Đây là công cụ không chính thức; dùng công cụ tự động
+có thể vi phạm quy định và bị khoá tài khoản.

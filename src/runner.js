@@ -1,165 +1,120 @@
-import { ROUND_URL } from './account.js';
-import { clickRecord, clickStart, confirmDialog, gameCall, readExam, scanRound } from './page.js';
-import { GAMES, Unsupported, solveExam, toSubmitItem } from './solvers.js';
+import { GAMES, solveExam, toSubmitItem } from './solvers.js';
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-export const pickDelayMs = ({ delayMin, delayMax }, random = Math.random) =>
-  Math.round((delayMin + random() * Math.max(0, delayMax - delayMin)) * 1000);
-
-async function waitFor(label, probe, ms = 45_000) {
-  const end = Date.now() + ms;
-  let last;
-  while (Date.now() < end) {
-    try {
-      const value = await probe();
-      if (value) return value;
-    } catch (error) {
-      if (error.message === 'browser closed') throw error;
-      last = error;
-    }
-    await sleep(700);
-  }
-  throw new Error(`timed out waiting for ${label}${last ? `: ${last.message}` : ''}`);
+// How long a whole test should take, picked inside the range set for its question type.
+export function testSeconds(timing, exam, random = Math.random) {
+  const [min, max] = timing[exam.questions[0]?.type] ?? timing.other;
+  return min + random() * Math.max(0, max - min);
 }
 
-async function loadRound(page) {
-  await page.goto(ROUND_URL);
-  let loginSince = 0;
-  return waitFor('the tự luyện page', async () => {
-    const scan = await page.run(scanRound);
-    if (scan.needsLogin) {
-      loginSince ||= Date.now();
-      return Date.now() - loginSince > 10_000 ? scan : null;
-    }
-    loginSince = 0;
-    return scan.tests.length === 4 && scan.round ? scan : null;
-  });
-}
-
-async function openRound(account) {
-  let state = await loadRound(account.page);
-  if (state.needsLogin) {
-    await account.signIn();
-    await account.page.show('normal');
-    state = await loadRound(account.page);
-  }
-  if (state.needsLogin) throw new Error('not signed in. sign in again');
-  // Rows can render before their numbers arrive.
-  await sleep(2500);
-  return account.page.run(scanRound);
-}
-
-async function enterTest(page, n) {
-  if (!(await page.run(clickStart, n))) throw new Error(`no start button for test ${n}`);
-  await waitFor('the exam warning', () => page.run(confirmDialog, 'thi sai luật'));
-  return waitFor(`test ${n} to load`, () => page.run(readExam), 60_000);
-}
-
-export async function submitExam(page, exam, answers, { settings, log }) {
+export async function submitExam(ioe, ticket, exam, answers, { settings, log, progress = () => {} }) {
   const mode = GAMES[exam.slug].submit;
-  const started = await page.run(gameCall, 'start');
+  const budget = testSeconds(settings.timing, exam) * 1000;
+  // A passage with ten gaps takes as long as ten questions.
+  const weight = (entry) => entry.q.blanks ?? 1;
+  const units = answers.reduce((sum, entry) => sum + weight(entry), 0);
+
+  const started = await ioe.start(ticket);
   if (!started.ok) throw new Error(`startgame refused: ${started.message}`);
   const startedAt = Date.now();
 
   const items = [];
   const confirmed = [];
   let broken = '';
-  for (const { q, ans, source } of answers) {
-    // A passage with ten gaps takes as long as ten questions.
-    await sleep(pickDelayMs(settings) * (q.blanks ?? 1));
+  for (const entry of answers) {
+    const { q, ans, source } = entry;
+    await sleep((budget * weight(entry)) / units);
     const item = toSubmitItem(q, ans);
     if (mode === 'check') {
-      const reply = await page.run(gameCall, 'check', item);
-      if (!reply.ok) {
-        broken = `AnswerCheck failed on question ${q.id}: ${reply.message}`;
+      try {
+        const reply = await ioe.check(ticket, item);
+        if (!reply.ok) throw new Error(reply.message);
+        if (reply.point >= q.point) confirmed.push({ q, ans });
+        log(`q${q.id} [${source}] ${ans} -> ${reply.point}/${q.point}`);
+      } catch (error) {
+        broken = `AnswerCheck failed on question ${q.id}: ${error.message}`;
         break;
       }
-      if (reply.point >= q.point) confirmed.push({ q, ans });
-      log(`q${q.id} [${source}] ${ans} -> ${reply.point}/${q.point}`);
     } else {
       log(`q${q.id} [${source}] ${ans}`);
     }
     items.push(item);
+    progress({ answered: items.length, total: answers.length });
   }
 
   // A started test is always submitted, even after an error, with what was answered.
-  const finish = () => page.run(gameCall, 'finish', items, Math.round((Date.now() - startedAt) / 1000));
-  let end = await finish();
-  if (!end.ok && end.offline) {
-    await sleep(3000);
+  const finish = () => ioe.finish(ticket, items, Math.round((Date.now() - startedAt) / 1000));
+  let end;
+  try {
+    end = await finish();
+  } catch {
+    await sleep(3000); // the request never got an answer: one more try
     end = await finish();
   }
   if (!end.ok) throw new Error(`finishgame failed: ${end.message}. the test was started but NOT submitted`);
   const total = end.total ?? exam.totalPoint;
-  // Without a pass flag, any points count; the round page is checked right after anyway.
+  // Without a pass flag, any points count.
   const passed = end.isPass === null ? end.point > 0 : end.isPass === 1;
   log(`submitted: ${end.point}/${total} ${passed ? 'pass' : 'not passed'}`);
   if (mode === 'bulk' && end.point === total) confirmed.push(...answers);
-  return { ...end, passed, confirmed, broken };
+  return { point: end.point, total, passed, confirmed, broken };
 }
 
-async function runRounds({ account, settings, bank, groq, log, stopRequested, learn, dump }) {
-  for (let done = 0; done < settings.maxRounds; done += 1) {
-    let state = await openRound(account);
+const open = (tests) => tests.filter((test) => test.n <= 4 && !test.attempts);
+
+// Runs the 4 tests of the current round, then records and repeats if asked to.
+export async function runRounds({ ioe, settings, bank, groq, log, stopRequested, learn, dump, progress }) {
+  for (let done = 0; done < settings.roundsPerRun; done += 1) {
+    let state = await ioe.round();
     log(`round ${state.round}`);
-    for (const n of [1, 2, 3, 4]) {
-      if (stopRequested()) return 'stopped';
-      if (!state.tests.find((test) => test.n === n)?.canStart) continue;
-      const exam = await enterTest(account.page, n);
-      const known = GAMES[exam.slug];
-      if (known && exam.build !== known.build) {
-        log(`warning: ${exam.slug} is build ${exam.build}, mapped on ${known.build}`);
-      }
-      let answers;
+    progress.round(state.round, state.tests.filter((test) => test.n <= 4));
+
+    for (const test of open(state.tests)) {
+      if (stopRequested()) return { stopped: true, message: 'stopped' };
+      progress.test(test.n, { state: 'solving' });
       try {
-        answers = await solveExam(exam, { bank, groq });
+        const { exam, ticket } = await ioe.openExam(test, state.round);
+        let answers;
+        try {
+          answers = await solveExam(exam, { bank, groq });
+        } catch (error) {
+          // Keep the exam, so the question that could not be solved can be looked at.
+          log(`exam saved to ${dump(exam)}`);
+          throw error;
+        }
+        if (stopRequested()) {
+          progress.test(test.n, { state: 'todo' });
+          return { stopped: true, message: 'stopped' };
+        }
+        progress.test(test.n, { state: 'answering', answered: 0, total: answers.length });
+        const result = await submitExam(ioe, ticket, exam, answers, {
+          settings,
+          log,
+          progress: (step) => progress.test(test.n, step),
+        });
+        learn(result.confirmed);
+        if (result.broken) throw new Error(result.broken);
+        if (!result.passed) throw new Error(`test ${test.n} not passed, stopping so attempts aren't wasted`);
+        progress.test(test.n, { state: 'done', score: result.point });
       } catch (error) {
-        if (error instanceof Unsupported) log(`exam saved to ${dump(exam)}`);
+        progress.test(test.n, { state: 'failed' });
         throw error;
       }
-      if (stopRequested()) return 'stopped';
-      const result = await submitExam(account.page, exam, answers, { settings, log });
-      learn(result.confirmed);
-      if (result.broken) throw new Error(result.broken);
-      if (!result.passed) throw new Error(`test ${n} not passed, stopping so attempts aren't wasted`);
-      state = await openRound(account);
-      await account.update().catch(() => {});
-      if (state.tests.find((test) => test.n === n)?.canStart) {
-        throw new Error(`test ${n} still shows open after submitting, stopping`);
-      }
     }
 
-    const score = state.tests.reduce((sum, test) => sum + test.score, 0);
-    if (state.tests.some((test) => test.canStart || !test.attempts)) {
-      return `round ${state.round}: not all 4 tests are done, check the page`;
-    }
-    if (!settings.autoRecord) return `round ${state.round} done, ${score} points. record it to open the next round`;
-    if (!state.canRecord) return `round ${state.round} done, ${score} points. record button is not active`;
+    state = await ioe.round();
+    progress.round(state.round, state.tests.filter((test) => test.n <= 4));
+    const score = state.tests.filter((test) => test.n <= 4).reduce((sum, test) => sum + test.score, 0);
+    if (open(state.tests).length) throw new Error(`round ${state.round}: ioe still shows a test as not done`);
+    if (!settings.autoRecord) return { message: `round ${state.round} done, ${score} points. not recorded` };
+    if (stopRequested()) return { stopped: true, message: 'stopped before recording' };
 
-    const round = state.round;
-    await account.page.run(clickRecord);
-    // This warning only appears while the optional test 5 is unfinished.
-    await waitFor('the record warning', () => account.page.run(confirmDialog, 'ghi kết quả'), 6000).catch(() => {});
-    await sleep(4000);
-    state = await openRound(account);
-    if (state.round === round) return `round ${round} recorded, ${score} points. no next round opened`;
+    const { round } = state;
+    await ioe.record();
     log(`round ${round} recorded, ${score} points`);
+    state = await ioe.round();
+    if (state.round === round) return { message: `round ${round} recorded. no next round is open` };
   }
-  return 'round limit reached';
-}
-
-export async function runAccount(job) {
-  const { account } = job;
-  // Make sure there is a signed-in window before touching anything.
-  await account.refresh();
-  await account.page.show('normal').catch(() => {});
-  try {
-    return await runRounds(job);
-  } finally {
-    if (account.page?.alive) {
-      await account.update().catch(() => {});
-      await account.page.show('minimized').catch(() => {});
-    }
-  }
+  return { message: 'finished the rounds set for one run' };
 }

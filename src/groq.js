@@ -1,57 +1,95 @@
 const BASE = 'https://api.groq.com/openai/v1';
+// a second speech model has its own request limit
+const SPARE_STT = 'whisper-large-v3-turbo';
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-function reasoningFor(model) {
-  if (model.startsWith('openai/gpt-oss')) return { reasoning_effort: 'medium', include_reasoning: false };
+function reasoningFor(model, effort = 'medium') {
+  if (model.startsWith('openai/gpt-oss')) return { reasoning_effort: effort, include_reasoning: false };
   if (model.startsWith('qwen/')) return { reasoning_effort: 'none' };
   return {};
 }
 
-export function createGroq({ key, chatModel, visionModel, sttModel }) {
-  async function call(path, init, tries = 3) {
-    const res = await fetch(BASE + path, {
-      ...init,
-      headers: { ...init.headers, Authorization: `Bearer ${key}` },
-      signal: AbortSignal.timeout(90_000),
-    });
-    if (res.status === 429 && tries > 1) {
-      await sleep(Math.min(Number(res.headers.get('retry-after')) || 10, 60) * 1000);
-      return call(path, init, tries - 1);
+// The answer object, whether or not the model wrapped it in other text.
+function readJson(content) {
+  const text = String(content ?? '');
+  return JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1));
+}
+
+export function createGroq({ keys, chatModel, visionModel, sttModel, onWait = () => {}, patience = 180_000, pause = sleep }) {
+  // Free keys allow few requests a minute (10 for audio). A limited key or model hands
+  // over to the next one; when all are limited, wait as long as Groq asks.
+  async function call(path, build, models = ['']) {
+    const choices = models.flatMap((model) => keys.map((key) => ({ model, key })));
+    const deadline = Date.now() + patience;
+    for (let turn = 0; ; turn += 1) {
+      const { model, key } = choices[turn % choices.length];
+      const init = build(model);
+      const res = await fetch(BASE + path, {
+        ...init,
+        headers: { ...init.headers, Authorization: `Bearer ${key}` },
+        signal: AbortSignal.timeout(90_000),
+      });
+      if (res.status !== 429) {
+        const body = await res.text();
+        if (!res.ok) throw new Error(`groq ${res.status}: ${body.slice(0, 200)}`);
+        return JSON.parse(body);
+      }
+      if ((turn + 1) % choices.length === 0) {
+        const wait = Math.min(Number(res.headers.get('retry-after')) || 10, 60);
+        if (Date.now() + wait * 1000 > deadline) throw new Error('groq rate limit: wait a minute, then press start again');
+        onWait(wait);
+        await pause(wait * 1000);
+      }
     }
-    const body = await res.text();
-    if (!res.ok) throw new Error(`groq ${res.status}: ${body.slice(0, 200)}`);
-    return JSON.parse(body);
   }
 
+  const ask = async (model, messages, extra) => {
+    const out = await call('/chat/completions', () => ({
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model, messages, temperature: 0, max_completion_tokens: 4096, ...extra }),
+    }));
+    return readJson(out.choices[0].message.content);
+  };
+
   return {
+    // Groq's json mode sometimes rejects the model's own output. Then think less, and
+    // finally drop json mode and take the object out of the text.
     async chat(messages, { vision = false } = {}) {
       const model = vision ? visionModel : chatModel;
-      const out = await call('/chat/completions', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          model,
-          messages,
-          temperature: 0,
-          response_format: { type: 'json_object' },
-          ...reasoningFor(model),
-        }),
-      });
-      return JSON.parse(out.choices[0].message.content);
+      const json = { response_format: { type: 'json_object' } };
+      const tries = [
+        { ...json, ...reasoningFor(model) },
+        { ...json, ...reasoningFor(model, 'low') },
+        reasoningFor(model, 'low'),
+      ];
+      let failure;
+      for (const extra of tries) {
+        try {
+          return await ask(model, messages, extra);
+        } catch (error) {
+          if (!(error instanceof SyntaxError) && !/groq 400/.test(error.message)) throw error;
+          failure = error;
+        }
+      }
+      throw failure;
     },
 
     async transcribe(url) {
-      const form = new FormData();
-      form.set('model', sttModel);
-      form.set('url', url);
-      form.set('language', 'en');
-      form.set('response_format', 'json');
-      return (await call('/audio/transcriptions', { method: 'POST', body: form })).text;
+      const out = await call('/audio/transcriptions', (model) => {
+        const form = new FormData();
+        form.set('model', model);
+        form.set('url', url);
+        form.set('language', 'en');
+        form.set('response_format', 'json');
+        return { method: 'POST', body: form };
+      }, [...new Set([sttModel, SPARE_STT])]);
+      return out.text;
     },
 
     async models() {
-      return (await call('/models', { method: 'GET' })).data.map((model) => model.id);
+      return (await call('/models', () => ({ method: 'GET' }))).data.map((model) => model.id);
     },
   };
 }

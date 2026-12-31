@@ -1,97 +1,117 @@
 // The copy on GitHub Pages is only a download page: signing in happens in the app on your PC.
 const HOSTED = !['127.0.0.1', 'localhost'].includes(location.hostname);
 const REPO = 'https://github.com/messenger-co/ioe';
+const TIMING_TYPES = ['1', '2', '3', '5', '7', '10', 'other'];
+const FILTERS = {
+  all: () => true,
+  running: (a) => ['signing-in', 'running', 'stopping'].includes(a.phase),
+  waiting: (a) => a.phase === 'waiting',
+  done: (a) => a.phase === 'done',
+  errors: (a) => ['error', 'need-password'].includes(a.phase),
+  stopped: (a) => a.phase === 'stopped',
+};
+const BUSY = ['signing-in', 'waiting', 'running', 'stopping'];
 
 const TEXT = {
   en: {
     unofficial: 'unofficial',
-    signInTitle: 'Sign in to IOE',
-    signInNote: 'Your password goes only to IOE’s sign-in page, from this PC. It is never saved.',
-    username: 'IOE username',
-    password: 'Password',
-    show: 'Show',
-    hide: 'Hide',
-    signIn: 'Sign in',
-    needUsername: 'Enter your IOE username.',
-    shortPassword: 'The password has at least 6 characters.',
-    savedAccounts: 'Saved accounts',
-    continueAs: (who) => `Continue as ${who}`,
-    forget: 'Forget',
-    forgetAsk: (who) => `Forget ${who}? This deletes its saved browser sign-in on this PC.`,
-    back: 'Back to dashboard',
-    signedIn: 'SIGNED IN! ✅',
-    step_browser: 'Opening the browser…',
-    step_ioe: 'Opening IOE…',
-    step_typing: 'Filling in the sign-in form…',
+    accounts: 'Accounts',
+    search: 'Search accounts…',
+    filter_all: 'All',
+    filter_running: 'Running',
+    filter_waiting: 'Waiting',
+    filter_done: 'Done',
+    filter_errors: 'Errors',
+    filter_stopped: 'Stopped',
+    selectAll: 'Select all',
+    empty: 'No accounts yet. Press “+ Add” to sign one in.',
+    add: '+ Add',
+    start: '▶ Start',
+    stop: '■ Stop',
+    remove: 'Remove',
+    removeAsk: (n) => `Remove ${n} account(s)? Their saved sign-in and password on this PC are deleted.`,
+    round: (n) => `Round ${n ?? '?'}`,
+    meta: (tests, rounds, score) => `${tests}/4 tests · ${rounds} rounds done · ${score} points`,
+    notYet: 'not signed in yet',
+    'phase_idle': 'idle',
+    'phase_ready': 'ready',
+    'phase_signing-in': 'signing in',
+    'phase_need-password': 'needs password',
+    phase_waiting: 'waiting',
+    phase_running: 'running',
+    phase_stopping: 'stopping',
+    phase_done: 'done',
+    phase_stopped: 'stopped',
+    phase_error: 'error',
+    step_browser: 'Opening the hidden browser…',
+    step_ioe: 'Connecting to IOE…',
+    step_typing: 'Signing in…',
     step_waiting: 'Waiting for IOE…',
-    step_user: 'IOE needs something from you. Finish it in the Edge window.',
-    yourRound: 'Your round',
-    completed: 'Rounds done',
-    totalScore: 'Total score',
-    totalTime: 'Total time',
-    ioeRound: 'IOE is on round',
-    behind: (n) => (n > 0 ? `You are ${n} round${n === 1 ? '' : 's'} behind.` : 'You are up to date.'),
-    progress: (done, all) => `${done} of ${all} rounds done`,
-    thisRound: (n) => `Round ${n ?? '?'}`,
-    test: 'Test',
+    step_user: 'IOE needs something from you. Finish it in the window that appeared.',
+    retype: 'Enter password',
+    progressTitle: 'Round progress (4 tests)',
+    tracking: (who, n) => `Tracking: ${who} · round ${n ?? '?'}`,
+    test: (n) => `Test ${n}/4`,
+    t_todo: 'waiting',
+    t_solving: 'finding answers',
+    t_answering: (a, b) => `answering ${a}/${b}`,
+    t_done: (s) => `done (${s ?? '?'})`,
+    t_failed: 'failed',
+    pickOne: 'Press Start on an account to see each test here.',
+    history: 'All rounds',
+    refresh: '↻ Load from IOE',
+    chartTitle: 'Score per round',
+    colRound: 'Round',
     status: 'Status',
-    tries: 'Tries',
     score: 'Score',
     time: 'Time',
-    autorun: 'Auto-run',
-    testName: (n) => `Test ${n}`,
-    speaking: 'Speaking (optional)',
-    ready: 'ready',
-    notMapped: 'not supported yet',
-    manual: 'do it yourself',
-    done: 'done',
-    todo: 'to do',
-    run: '▶ Run this round',
-    stop: '■ Stop',
-    refresh: '↻ Refresh',
-    signOut: 'Sign out',
-    keepGoing: 'Record the result and go on to the next round',
-    lockWarning: 'Recording a round locks its optional speaking test for good.',
-    maxRounds: 'Rounds per run',
-    noKey: 'Listening and some other questions need a Groq key. Add one in settings (⚙).',
-    unmappedRound: 'Some tests in this round use games the app does not know yet. It stops before starting them.',
-    running: 'Running… keep the Edge window open.',
-    queued: 'Waiting for another account to finish…',
-    stopping: 'Stopping after the current test…',
-    refreshing: 'Refreshing…',
-    chartTitle: 'Every round',
-    byScore: 'Score',
-    byTime: 'Time',
-    rounds: 'Rounds',
-    round: 'Round',
+    tries: 'Tries',
     opens: 'Opens',
     recorded: 'Recorded',
     state_done: 'done',
-    state_current: 'your round',
+    state_current: 'current',
     state_open: 'open',
     state_locked: 'locked',
-    all: 'All',
     export: 'Export CSV',
-    ranks: 'Your rank',
-    rankSchool: 'School',
-    rankWard: 'Ward',
-    rankProvince: 'Province',
-    rankNation: 'Nation',
-    log: 'Activity log',
-    addAccount: '+ Add account',
+    log: 'System log',
+    signedIn: 'SIGNED IN! ✅',
+    addTitle: 'Add accounts',
+    single: 'One account',
+    bulk: 'Many at once',
+    username: 'IOE username',
+    password: 'IOE password',
+    show: 'Show',
+    hide: 'Hide',
+    bulkHint: 'One account per line: username|password',
+    keep: 'Save password on this PC (encrypted by Windows)',
+    signIn: 'Sign in',
+    badLine: (n) => `Line ${n} is not username|password.`,
+    nothing: 'Enter a username and password.',
     settings: 'Settings',
-    groqKey: 'Groq API key',
-    keySaved: 'saved (type to replace)',
+    groqKeys: 'Groq API keys (one per line, more keys = fewer rate limits)',
+    keysSaved: (n) => (n ? `${n} saved. Type to replace.` : 'gsk_…'),
     chatModel: 'Answer model',
     visionModel: 'Picture model',
     sttModel: 'Audio model',
-    delayMin: 'Min seconds per answer',
-    delayMax: 'Max seconds per answer',
+    timing: 'Seconds per test, by question type',
+    type_1: 'True / false',
+    type_2: 'Fill in and listening',
+    type_3: 'Rewrite and passage',
+    type_5: 'Sentence order',
+    type_7: 'Matching',
+    type_10: 'Multiple choice',
+    type_other: 'Other',
+    autoRecord: 'Record the result when all 4 tests are done',
+    lockWarning: 'Recording locks the round, including its optional speaking test.',
+    roundsPerRun: 'Rounds per Start (needs recording)',
+    parallel: 'Accounts running at once',
+    showWindow: 'Show the browser window (for troubleshooting)',
     save: 'Save',
-    testKey: 'Test key',
+    testKey: 'Test keys',
     close: 'Close',
     saved: 'Saved.',
-    keyWorks: 'The key and both models work.',
+    keyWorks: 'Keys and models work.',
+    noKey: 'Add a Groq key in settings (⚙). Tests with audio, pictures or passages need it.',
     offline: 'The manager is not running. Start it again with start.bat.',
     getTitle: 'Get the app',
     getText: 'The app runs on your own PC, so your IOE password never passes through anyone’s server.',
@@ -100,111 +120,106 @@ const TEXT = {
     step3: 'Double-click start.bat. A page opens; sign in there.',
     download: 'Download the app',
     source: 'Source code',
-    accounts: 'Accounts',
-    account: 'Account',
-    testsDone: 'Tests done',
-    startAll: '▶ Start all',
-    start: 'Start',
-    stopShort: 'Stop',
-    'phase_signed-in': 'signed in',
-    'phase_signed-out': 'signed out',
-    'phase_signing-in': 'signing in',
-    'phase_need-password': 'needs password',
-    phase_error: 'error',
-    phase_queued: 'queued',
-    phase_running: 'running',
-    phase_stopping: 'stopping',
-    phase_refreshing: 'refreshing',
   },
   vi: {
     unofficial: 'không chính thức',
-    signInTitle: 'Đăng nhập IOE',
-    signInNote: 'Mật khẩu chỉ được gửi tới trang đăng nhập của IOE, từ chính máy này. Ứng dụng không lưu mật khẩu.',
-    username: 'Tên đăng nhập IOE',
-    password: 'Mật khẩu',
-    show: 'Hiện',
-    hide: 'Ẩn',
-    signIn: 'Đăng nhập',
-    needUsername: 'Nhập tên đăng nhập IOE.',
-    shortPassword: 'Mật khẩu có ít nhất 6 ký tự.',
-    savedAccounts: 'Tài khoản đã lưu',
-    continueAs: (who) => `Tiếp tục với ${who}`,
-    forget: 'Xoá',
-    forgetAsk: (who) => `Xoá ${who}? Phiên đăng nhập đã lưu trên máy này sẽ bị xoá.`,
-    back: 'Về bảng điều khiển',
-    signedIn: 'ĐĂNG NHẬP THÀNH CÔNG! ✅',
-    step_browser: 'Đang mở trình duyệt…',
-    step_ioe: 'Đang mở IOE…',
-    step_typing: 'Đang điền thông tin đăng nhập…',
+    accounts: 'Tài khoản',
+    search: 'Tìm kiếm tài khoản…',
+    filter_all: 'Tất cả',
+    filter_running: 'Đang chạy',
+    filter_waiting: 'Đang chờ',
+    filter_done: 'Hoàn thành',
+    filter_errors: 'Gặp lỗi',
+    filter_stopped: 'Đã dừng',
+    selectAll: 'Chọn tất cả',
+    empty: 'Chưa có tài khoản. Bấm “+ Thêm” để đăng nhập.',
+    add: '+ Thêm',
+    start: '▶ Chạy',
+    stop: '■ Dừng',
+    remove: 'Xoá',
+    removeAsk: (n) => `Xoá ${n} tài khoản? Phiên đăng nhập và mật khẩu đã lưu trên máy này sẽ bị xoá.`,
+    round: (n) => `Vòng ${n ?? '?'}`,
+    meta: (tests, rounds, score) => `${tests}/4 bài · ${rounds} vòng đã xong · ${score} điểm`,
+    notYet: 'chưa đăng nhập',
+    'phase_idle': 'đang nghỉ',
+    'phase_ready': 'sẵn sàng',
+    'phase_signing-in': 'đang đăng nhập',
+    'phase_need-password': 'cần mật khẩu',
+    phase_waiting: 'đang chờ',
+    phase_running: 'đang chạy',
+    phase_stopping: 'đang dừng',
+    phase_done: 'hoàn thành',
+    phase_stopped: 'đã dừng',
+    phase_error: 'lỗi',
+    step_browser: 'Đang mở trình duyệt ẩn…',
+    step_ioe: 'Đang kết nối IOE…',
+    step_typing: 'Đang đăng nhập…',
     step_waiting: 'Đang chờ IOE…',
-    step_user: 'IOE cần bạn thao tác. Hãy hoàn tất trong cửa sổ Edge.',
-    yourRound: 'Vòng của bạn',
-    completed: 'Vòng đã xong',
-    totalScore: 'Tổng điểm',
-    totalTime: 'Tổng thời gian',
-    ioeRound: 'IOE đang ở vòng',
-    behind: (n) => (n > 0 ? `Bạn đang chậm ${n} vòng.` : 'Bạn đã theo kịp.'),
-    progress: (done, all) => `Đã xong ${done}/${all} vòng`,
-    thisRound: (n) => `Vòng ${n ?? '?'}`,
-    test: 'Bài thi',
+    step_user: 'IOE cần bạn thao tác. Hãy hoàn tất trong cửa sổ vừa hiện ra.',
+    retype: 'Nhập mật khẩu',
+    progressTitle: 'Tiến trình trọn vòng (4 bài)',
+    tracking: (who, n) => `Theo dõi: ${who} · vòng ${n ?? '?'}`,
+    test: (n) => `Bài ${n}/4`,
+    t_todo: 'chờ',
+    t_solving: 'đang tìm đáp án',
+    t_answering: (a, b) => `đang trả lời ${a}/${b}`,
+    t_done: (s) => `đã xong (${s ?? '?'}đ)`,
+    t_failed: 'lỗi',
+    pickOne: 'Bấm Chạy ở một tài khoản để xem từng bài tại đây.',
+    history: 'Tất cả các vòng',
+    refresh: '↻ Tải từ IOE',
+    chartTitle: 'Điểm từng vòng',
+    colRound: 'Vòng',
     status: 'Trạng thái',
-    tries: 'Lần thi',
     score: 'Điểm',
     time: 'Thời gian',
-    autorun: 'Tự làm',
-    testName: (n) => `Bài thi số ${n}`,
-    speaking: 'Bài nói (tự chọn)',
-    ready: 'sẵn sàng',
-    notMapped: 'chưa hỗ trợ',
-    manual: 'tự làm tay',
-    done: 'đã làm',
-    todo: 'chưa làm',
-    run: '▶ Chạy vòng này',
-    stop: '■ Dừng',
-    refresh: '↻ Tải lại',
-    signOut: 'Đăng xuất',
-    keepGoing: 'Ghi lại kết quả và làm tiếp vòng sau',
-    lockWarning: 'Ghi kết quả sẽ khoá vĩnh viễn bài nói tự chọn của vòng đó.',
-    maxRounds: 'Số vòng mỗi lần chạy',
-    noKey: 'Câu nghe và một số câu khác cần khoá Groq. Thêm trong cài đặt (⚙).',
-    unmappedRound: 'Vòng này có dạng bài ứng dụng chưa biết. Ứng dụng sẽ dừng trước khi bắt đầu bài đó.',
-    running: 'Đang chạy… đừng đóng cửa sổ Edge.',
-    queued: 'Đang chờ tài khoản khác chạy xong…',
-    stopping: 'Sẽ dừng sau bài hiện tại…',
-    refreshing: 'Đang tải lại…',
-    chartTitle: 'Tất cả các vòng',
-    byScore: 'Điểm',
-    byTime: 'Thời gian',
-    rounds: 'Danh sách vòng',
-    round: 'Vòng',
+    tries: 'Lần thi',
     opens: 'Ngày mở',
     recorded: 'Ngày ghi',
     state_done: 'đã xong',
-    state_current: 'vòng của bạn',
+    state_current: 'hiện tại',
     state_open: 'đang mở',
     state_locked: 'chưa mở',
-    all: 'Tất cả',
     export: 'Xuất CSV',
-    ranks: 'Xếp hạng của bạn',
-    rankSchool: 'Trường',
-    rankWard: 'Phường/Xã',
-    rankProvince: 'Tỉnh',
-    rankNation: 'Toàn quốc',
-    log: 'Nhật ký',
-    addAccount: '+ Thêm tài khoản',
+    log: 'Nhật ký hệ thống',
+    signedIn: 'ĐĂNG NHẬP THÀNH CÔNG! ✅',
+    addTitle: 'Thêm tài khoản',
+    single: 'Một tài khoản',
+    bulk: 'Nhập hàng loạt',
+    username: 'Tên đăng nhập IOE',
+    password: 'Mật khẩu IOE',
+    show: 'Hiện',
+    hide: 'Ẩn',
+    bulkHint: 'Mỗi dòng một tài khoản: tentaikhoan|matkhau',
+    keep: 'Lưu mật khẩu trên máy này (Windows mã hoá)',
+    signIn: 'Đăng nhập',
+    badLine: (n) => `Dòng ${n} không đúng dạng tentaikhoan|matkhau.`,
+    nothing: 'Nhập tên đăng nhập và mật khẩu.',
     settings: 'Cài đặt',
-    groqKey: 'Khoá API Groq',
-    keySaved: 'đã lưu (nhập để thay)',
+    groqKeys: 'Khoá API Groq (mỗi dòng một khoá, nhiều khoá đỡ bị giới hạn)',
+    keysSaved: (n) => (n ? `Đã lưu ${n} khoá. Nhập để thay.` : 'gsk_…'),
     chatModel: 'Model trả lời',
     visionModel: 'Model xem ảnh',
     sttModel: 'Model nghe',
-    delayMin: 'Số giây tối thiểu mỗi câu',
-    delayMax: 'Số giây tối đa mỗi câu',
+    timing: 'Số giây mỗi bài, theo dạng câu hỏi',
+    type_1: 'Đúng / sai',
+    type_2: 'Điền từ và nghe',
+    type_3: 'Viết lại và đoạn văn',
+    type_5: 'Sắp xếp câu',
+    type_7: 'Nối cặp',
+    type_10: 'Trắc nghiệm',
+    type_other: 'Khác',
+    autoRecord: 'Tự ghi kết quả khi làm đủ 4 bài',
+    lockWarning: 'Ghi kết quả sẽ khoá vòng, kể cả bài nói tự chọn.',
+    roundsPerRun: 'Số vòng mỗi lần chạy (cần tự ghi kết quả)',
+    parallel: 'Số tài khoản chạy cùng lúc',
+    showWindow: 'Hiện cửa sổ trình duyệt (khi cần gỡ lỗi)',
     save: 'Lưu',
     testKey: 'Kiểm tra khoá',
     close: 'Đóng',
     saved: 'Đã lưu.',
-    keyWorks: 'Khoá và hai model đều hoạt động.',
+    keyWorks: 'Khoá và model đều hoạt động.',
+    noKey: 'Thêm khoá Groq trong cài đặt (⚙). Bài nghe, bài ảnh và đoạn văn cần khoá này.',
     offline: 'Ứng dụng chưa chạy. Mở lại bằng start.bat.',
     getTitle: 'Tải ứng dụng',
     getText: 'Ứng dụng chạy trên máy của bạn, nên mật khẩu IOE không đi qua máy chủ của ai cả.',
@@ -213,21 +228,6 @@ const TEXT = {
     step3: 'Nhấp đúp start.bat. Trang web mở ra, đăng nhập ở đó.',
     download: 'Tải ứng dụng',
     source: 'Mã nguồn',
-    accounts: 'Tài khoản',
-    account: 'Tài khoản',
-    testsDone: 'Bài đã làm',
-    startAll: '▶ Chạy tất cả',
-    start: 'Chạy',
-    stopShort: 'Dừng',
-    'phase_signed-in': 'đã đăng nhập',
-    'phase_signed-out': 'chưa đăng nhập',
-    'phase_signing-in': 'đang đăng nhập',
-    'phase_need-password': 'cần mật khẩu',
-    phase_error: 'lỗi',
-    phase_queued: 'đang chờ',
-    phase_running: 'đang chạy',
-    phase_stopping: 'đang dừng',
-    phase_refreshing: 'đang tải lại',
   },
 };
 
@@ -283,26 +283,26 @@ function patch(host, key, build) {
   host.replaceChildren(...[build()].flat().filter(Boolean));
 }
 
+const locale = () => (lang === 'vi' ? 'vi-VN' : 'en-GB');
+const day = (iso) => (iso ? new Date(iso).toLocaleDateString(locale()) : '–');
 const seconds = (total) => {
   if (total === null || total === undefined) return '–';
-  const h_ = Math.floor(total / 3600);
-  const m = Math.floor((total % 3600) / 60);
-  const s = total % 60;
-  if (lang === 'vi') return [h_ && `${h_} giờ`, m && `${m} phút`, `${s} giây`].filter(Boolean).join(' ');
-  return [h_ && `${h_}h`, m && `${m}m`, `${s}s`].filter(Boolean).join(' ');
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const rest = total % 60;
+  if (lang === 'vi') return [hours && `${hours} giờ`, minutes && `${minutes} phút`, `${rest} giây`].filter(Boolean).join(' ');
+  return [hours && `${hours}h`, minutes && `${minutes}m`, `${rest}s`].filter(Boolean).join(' ');
 };
 
-const day = (iso) => (iso ? new Date(iso).toLocaleDateString(lang === 'vi' ? 'vi-VN' : 'en-GB') : '–');
-
 let state = null;
-let view = null;
-let selected = stored('account') || '';
-let pending = '';
-let addingAccount = false;
-let celebrateUntil = 0;
-let roundFilter = 'all';
-let chartBy = 'score';
+let filter = 'all';
+let query = '';
+let tracked = stored('tracked') || '';
+let update = () => {};
+let builtFor = '';
+let previous = new Map();
 let toastTimer;
+const picked = new Set();
 
 function toast(message) {
   const box = $('toast');
@@ -331,229 +331,127 @@ async function post(path, body = {}) {
   return true;
 }
 
-const account = (username) => state?.accounts.find((entry) => entry.username === username);
+const pill = (kind, text) => h('span', { class: `pill ${kind}` }, text);
+const button = (text, onclick, extra = {}) => h('button', { type: 'button', onclick, ...extra }, text);
 
-function currentAccount() {
-  const chosen = account(selected);
-  if (chosen?.dashboard) return chosen;
-  return state.accounts.find((entry) => entry.dashboard) ?? null;
+const phaseKind = (phase) => ({
+  ready: 'done', done: 'done', running: 'current', stopping: 'current', 'signing-in': 'current',
+  error: 'unmapped', 'need-password': 'unmapped',
+}[phase] ?? '');
+
+const title = (account) => account.name || account.username;
+
+// Share of the current round: finished tests plus the answers of the one in progress.
+function percent(account) {
+  if (account.progress) {
+    const units = account.progress.tests.reduce((sum, test) => {
+      if (test.state === 'done') return sum + 1;
+      return sum + (test.state === 'answering' && test.total ? test.answered / test.total : 0);
+    }, 0);
+    return Math.round((units / 4) * 100);
+  }
+  return Math.round(((account.summary?.tests ?? 0) / 4) * 100);
 }
 
-function select(username) {
-  selected = username;
-  store('account', username);
+function trackedAccount() {
+  return state.accounts.find((a) => a.username === tracked)
+    ?? state.accounts.find(FILTERS.running)
+    ?? state.accounts[0]
+    ?? null;
 }
 
-/* ---------- sign in ---------- */
+const shown = () => state.accounts.filter((a) => FILTERS[filter](a)
+  && `${a.username} ${a.name}`.toLowerCase().includes(query.toLowerCase()));
 
-function buildLogin() {
-  const username = h('input', { type: 'text', autocomplete: 'username', maxLength: 60, spellcheck: false, autocapitalize: 'none' });
-  const password = h('input', { type: 'password', autocomplete: 'current-password', maxLength: 100 });
-  const reveal = h('button', {
-    type: 'button',
-    class: 'ghost',
-    onclick: () => {
-      password.type = password.type === 'password' ? 'text' : 'password';
-      reveal.textContent = t(password.type === 'password' ? 'show' : 'hide');
-    },
-  }, t('show'));
-  const submit = h('button', { type: 'submit' }, t('signIn'));
-  const status = h('div', { class: 'status-line', role: 'status', 'aria-live': 'polite' });
-  const saved = h('div', { class: 'saved' });
-  const back = h('div', {});
+/* ---------- account list ---------- */
 
-  const form = h('form', {
-    onsubmit: async (event) => {
-      event.preventDefault();
-      const name = username.value.trim();
-      if (!name) return toast(t('needUsername'));
-      if (password.value.length < 6) return toast(t('shortPassword'));
-      pending = name;
-      if (await post('/api/login', { username: name, password: password.value })) password.value = '';
-      return undefined;
+function accountCard(account) {
+  const busy = BUSY.includes(account.phase);
+  const bar = h('div', {});
+  const share = percent(account);
+  bar.style.width = `${share}%`;
+  const { summary } = account;
+  return h('div', {
+    class: `account${account.username === trackedAccount()?.username ? ' tracked' : ''}`,
+    onclick: (event) => {
+      if (event.target.closest('button, input')) return;
+      tracked = account.username;
+      store('tracked', tracked);
+      render();
     },
   },
-  h('label', {}, t('username'), username),
-  h('label', {}, t('password'), h('div', { class: 'password-row' }, password, reveal)),
-  submit);
-
-  $('main').replaceChildren(h('section', { class: 'card login' },
-    h('h1', {}, t('signInTitle')),
-    h('p', { class: 'muted small' }, t('signInNote')),
-    form, status, saved, back));
-
-  return () => {
-    const item = account(pending);
-    const working = item?.phase === 'signing-in';
-    submit.disabled = working;
-
-    patch(status, [item?.phase, item?.step, item?.message], () => {
-      if (working) return [h('div', { class: 'spinner' }), h('span', {}, t(`step_${item.step || 'browser'}`))];
-      if (item && ['error', 'need-password'].includes(item.phase)) return h('span', { class: 'error-text' }, item.message);
-      return null;
-    });
-
-    if (item?.phase === 'need-password' && !username.value) {
-      username.value = item.username;
-      password.focus();
-    }
-
-    const others = state.accounts.filter((entry) => entry.saved && !entry.dashboard && entry.phase !== 'signing-in');
-    patch(saved, [others.map((entry) => [entry.username, entry.name]), working], () => (others.length ? [
-      h('h2', {}, t('savedAccounts')),
-      ...others.map((entry) => h('div', { class: 'saved-row' },
-        h('button', {
-          type: 'button',
-          class: 'ghost',
-          disabled: working,
-          onclick: () => {
-            pending = entry.username;
-            post('/api/open', { username: entry.username });
-          },
-        }, t('continueAs', entry.name || entry.username)),
-        h('button', {
-          type: 'button',
-          class: 'quiet',
-          onclick: () => {
-            if (confirm(t('forgetAsk', entry.name || entry.username))) post('/api/forget', { username: entry.username });
-          },
-        }, t('forget')))),
-    ] : null));
-
-    patch(back, [Boolean(currentAccount())], () => (currentAccount()
-      ? h('button', { type: 'button', class: 'quiet', onclick: () => { addingAccount = false; render(); } }, t('back'))
-      : null));
-  };
-}
-
-/* ---------- dashboard ---------- */
-
-const stat = (label, value, note) => h('div', { class: 'stat' },
-  h('div', { class: 'label' }, label),
-  h('div', { class: 'value' }, String(value)),
-  note ? h('div', { class: 'muted small' }, note) : null);
-
-const pill = (kind, text) => h('span', { class: `pill ${kind}` }, text);
-
-const table = (headers, rows) => h('div', { class: 'table-wrap' }, h('table', {},
-  h('thead', {}, h('tr', {}, headers.map((text) => h('th', {}, text)))),
-  h('tbody', {}, rows)));
-
-function currentRoundCard(item) {
-  const { dashboard, phase, message } = item;
-  const busy = ['queued', 'running', 'stopping', 'refreshing'].includes(phase);
-  const needed = dashboard.tests.filter((test) => !test.optional);
-  const unmapped = needed.some((test) => !test.slug && !test.attempts);
-  const { settings } = state;
-
-  const rows = dashboard.tests.map((test) => {
-    let support = pill('ready', t('ready'));
-    if (test.optional) support = pill('', t('manual'));
-    else if (!test.slug) support = pill('unmapped', t('notMapped'));
-    return h('tr', {},
-      h('td', {}, test.optional ? t('speaking') : t('testName', test.n)),
-      h('td', {}, test.attempts ? pill('done', t('done')) : pill('todo', t('todo'))),
-      h('td', {}, String(test.attempts)),
-      h('td', {}, test.attempts ? String(test.score) : '–'),
-      h('td', {}, test.attempts ? seconds(test.time) : '–'),
-      h('td', {}, support));
-  });
-
-  const rounds = h('input', {
-    type: 'number',
-    min: 1,
-    max: 35,
-    value: settings.maxRounds,
-    disabled: busy,
-    onchange: (event) => post('/api/settings', { maxRounds: event.target.value }),
-  });
-
-  return [
-    h('div', { class: 'card-head' },
-      h('h2', {}, t('thisRound', dashboard.currentRound)),
-      busy ? h('div', { class: 'status-line' }, h('div', { class: 'spinner' }), h('span', {}, t(phase))) : null),
-    table([t('test'), t('status'), t('tries'), t('score'), t('time'), t('autorun')], rows),
-    h('div', { class: 'options' },
-      h('label', {}, h('input', {
-        type: 'checkbox',
-        checked: settings.autoRecord,
-        disabled: busy,
-        onchange: (event) => post('/api/settings', { autoRecord: event.target.checked }),
-      }), ' ', t('keepGoing')),
-      settings.autoRecord ? h('label', {}, t('maxRounds'), rounds) : null),
-    settings.autoRecord ? h('div', { class: 'notice' }, t('lockWarning')) : null,
-    settings.hasKey ? null : h('div', { class: 'notice' }, t('noKey')),
-    unmapped ? h('div', { class: 'notice bad' }, t('unmappedRound')) : null,
-    message && !busy ? h('div', { class: 'notice' }, message) : null,
+  h('input', {
+    type: 'checkbox',
+    checked: picked.has(account.username),
+    'aria-label': title(account),
+    onchange: (event) => {
+      if (event.target.checked) picked.add(account.username);
+      else picked.delete(account.username);
+      render();
+    },
+  }),
+  h('div', { class: 'account-body' },
+    h('div', { class: 'account-top' },
+      h('strong', {}, title(account)),
+      summary?.round ? pill('current', t('round', summary.round)) : null,
+      h('span', { class: 'spacer' }),
+      pill(phaseKind(account.phase), t(`phase_${account.phase}`))),
+    h('div', { class: 'muted small' }, summary
+      ? t('meta', summary.tests, summary.roundsDone, summary.score.toLocaleString(locale()))
+      : t('notYet')),
+    h('div', { class: 'bar-row' }, h('div', { class: 'progress' }, bar), h('span', { class: 'muted small' }, `${share}%`)),
+    account.step ? h('div', { class: 'status-line small' }, h('div', { class: 'spinner' }), t(`step_${account.step}`)) : null,
+    account.message ? h('div', { class: FILTERS.errors(account) ? 'error-text small' : 'muted small' }, account.message) : null,
     h('div', { class: 'actions' },
-      h('button', { type: 'button', disabled: busy, onclick: () => post('/api/run', { username: item.username }) }, t('run')),
-      h('button', { type: 'button', class: 'danger', disabled: !['queued', 'running'].includes(phase), onclick: () => post('/api/stop', { username: item.username }) }, t('stop')),
-      h('button', { type: 'button', class: 'ghost', disabled: busy, onclick: () => post('/api/refresh', { username: item.username }) }, t('refresh')),
-      h('button', { type: 'button', class: 'quiet', disabled: busy && phase !== 'refreshing', onclick: () => post('/api/signout', { username: item.username }) }, t('signOut'))),
-  ];
+      busy
+        ? button(t('stop'), () => post('/api/stop', { usernames: [account.username] }), { class: 'danger', disabled: !['signing-in', 'waiting', 'running'].includes(account.phase) })
+        : button(t('start'), () => post('/api/start', { usernames: [account.username] })),
+      account.phase === 'need-password'
+        ? button(t('retype'), () => openAdd(account.username), { class: 'ghost' })
+        : null)));
 }
 
-const BUSY = ['signing-in', 'queued', 'running', 'stopping', 'refreshing'];
+/* ---------- round progress ---------- */
 
-const listed = () => state.accounts.filter((entry) => entry.saved || entry.dashboard);
+function testCard(test) {
+  const label = test.state === 'answering' ? t('t_answering', test.answered, test.total)
+    : test.state === 'done' ? t('t_done', test.score)
+      : t(`t_${test.state}`);
+  const kind = { done: 'done', failed: 'unmapped', solving: 'current', answering: 'current' }[test.state] ?? '';
+  const bar = h('div', {});
+  const share = test.state === 'done' ? 1 : test.state === 'answering' && test.total ? test.answered / test.total : 0;
+  bar.style.width = `${share * 100}%`;
+  return h('div', { class: `test ${test.state}` },
+    h('div', { class: 'account-top' }, h('strong', {}, t('test', test.n)), h('span', { class: 'spacer' }), pill(kind, label)),
+    h('div', { class: 'progress' }, bar));
+}
 
-function accountsCard() {
-  const ready = listed().filter((entry) => entry.dashboard && !BUSY.includes(entry.phase));
-  const rows = listed().map((entry) => {
-    const needed = entry.dashboard?.tests.filter((test) => !test.optional) ?? [];
-    let action;
-    if (!entry.dashboard) {
-      action = h('button', {
-        type: 'button',
-        class: 'ghost',
-        disabled: BUSY.includes(entry.phase),
-        onclick: () => {
-          pending = entry.username;
-          addingAccount = true;
-          post('/api/open', { username: entry.username });
-          render();
-        },
-      }, t('signIn'));
-    } else if (['queued', 'running'].includes(entry.phase)) {
-      action = h('button', { type: 'button', class: 'danger', onclick: () => post('/api/stop', { username: entry.username }) }, t('stopShort'));
-    } else {
-      action = h('button', { type: 'button', disabled: BUSY.includes(entry.phase), onclick: () => post('/api/run', { username: entry.username }) }, t('start'));
-    }
-    return h('tr', {},
-      h('td', {}, entry.dashboard
-        ? h('button', { type: 'button', class: 'quiet', onclick: () => { select(entry.username); render(); } }, entry.name || entry.username)
-        : entry.name || entry.username),
-      h('td', {}, String(entry.dashboard?.currentRound ?? '–')),
-      h('td', {}, needed.length ? `${needed.filter((test) => test.attempts).length}/${needed.length}` : '–'),
-      h('td', {}, pill(['error', 'need-password'].includes(entry.phase) ? 'unmapped' : '', t(`phase_${entry.phase}`))),
-      h('td', {}, action));
-  });
-
+function progressCard(account) {
+  if (!account) return [h('h2', {}, t('progressTitle')), h('p', { class: 'muted' }, t('pickOne'))];
+  const round = account.progress?.round ?? account.dashboard?.currentRound ?? account.summary?.round;
+  const tests = account.progress?.tests
+    ?? (account.dashboard?.tests ?? []).filter((test) => !test.optional)
+      .map((test) => ({ n: test.n, state: test.attempts ? 'done' : 'todo', score: test.score }));
   return [
     h('div', { class: 'card-head' },
-      h('h2', {}, t('accounts')),
-      h('button', {
-        type: 'button',
-        disabled: !ready.length,
-        onclick: async () => {
-          for (const entry of ready) await post('/api/run', { username: entry.username });
-        },
-      }, t('startAll'))),
-    table([t('account'), t('round'), t('testsDone'), t('status'), ''], rows),
+      h('h2', {}, t('progressTitle')),
+      h('span', { class: 'muted small' }, t('tracking', title(account), round))),
+    tests.length ? h('div', { class: 'tests' }, tests.map(testCard)) : h('p', { class: 'muted' }, t('pickOne')),
   ];
 }
+
+/* ---------- history ---------- */
 
 function chart(rounds) {
   const width = 700;
-  const height = 140;
+  const height = 120;
   const slot = width / Math.max(rounds.length, 1);
-  const max = Math.max(1, ...rounds.map((round) => round[chartBy] ?? 0));
+  const max = Math.max(1, ...rounds.map((r) => r.score ?? 0));
   const bars = rounds.flatMap((round, i) => {
-    const value = round[chartBy];
-    const tall = value === null ? 6 : Math.max(6, Math.round((value / max) * (height - 4)));
-    let kind = value === null ? 'bar empty' : 'bar';
+    const tall = round.score === null ? 5 : Math.max(5, Math.round((round.score / max) * (height - 4)));
+    let kind = round.score === null ? 'bar empty' : 'bar';
     if (round.state === 'current') kind = 'bar current';
-    const label = `${t('round')} ${round.n}: ${value === null ? t(`state_${round.state}`) : chartBy === 'time' ? seconds(value) : value}`;
+    const label = `${t('colRound')} ${round.n}: ${round.score ?? t(`state_${round.state}`)}`;
     const bar = svg('rect', { x: i * slot + 2, y: height - tall, width: slot - 4, height: tall, rx: 3, class: kind },
       svg('title', {}, label));
     const axis = round.n === 1 || round.n % 5 === 0
@@ -572,31 +470,141 @@ function exportCsv(rounds) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-const chip = (active, text, onclick) => h('button', { type: 'button', class: active ? '' : 'ghost', 'aria-pressed': String(active), onclick }, text);
-
-function roundsCard(rounds) {
-  const shown = rounds.filter((round) => roundFilter === 'all'
-    || round.state === roundFilter
-    || (roundFilter === 'open' && round.state === 'current'));
+function historyBody(account) {
+  if (!account) return null;
+  const refresh = button(t('refresh'), () => post('/api/signin', { usernames: [account.username] }), { class: 'ghost', disabled: BUSY.includes(account.phase) });
+  const rounds = account.dashboard?.rounds;
+  if (!rounds) return h('div', { class: 'actions' }, refresh);
+  const headers = [t('colRound'), t('status'), t('score'), t('time'), t('tries'), t('opens'), t('recorded')];
   return [
-    h('div', { class: 'card-head' },
-      h('h2', {}, t('rounds')),
-      h('div', { class: 'chips' },
-        ['all', 'done', 'open', 'locked'].map((name) => chip(roundFilter === name,
-          name === 'all' ? t('all') : t(`state_${name}`),
-          () => { roundFilter = name; render(); })),
-        h('button', { type: 'button', class: 'ghost', onclick: () => exportCsv(rounds) }, t('export')))),
-    table([t('round'), t('status'), t('score'), t('time'), t('tries'), t('opens'), t('recorded')],
-      [...shown].reverse().map((round) => h('tr', {},
-        h('td', {}, String(round.n)),
-        h('td', {}, pill(round.state, t(`state_${round.state}`))),
-        h('td', {}, round.score === null ? '–' : String(round.score)),
-        h('td', {}, seconds(round.time)),
-        h('td', {}, round.tries === null ? '–' : String(round.tries)),
-        h('td', {}, day(round.opens)),
-        h('td', {}, day(round.recorded))))),
+    h('div', { class: 'actions' }, refresh, button(t('export'), () => exportCsv(rounds), { class: 'ghost' })),
+    chart(rounds),
+    h('div', { class: 'table-wrap' }, h('table', {},
+      h('thead', {}, h('tr', {}, headers.map((text) => h('th', {}, text)))),
+      h('tbody', {}, [...rounds].reverse().map((r) => h('tr', {},
+        h('td', {}, String(r.n)),
+        h('td', {}, pill(r.state, t(`state_${r.state}`))),
+        h('td', {}, r.score === null ? '–' : String(r.score)),
+        h('td', {}, seconds(r.time)),
+        h('td', {}, r.tries === null ? '–' : String(r.tries)),
+        h('td', {}, day(r.opens)),
+        h('td', {}, day(r.recorded))))))),
   ];
 }
+
+/* ---------- dialogs ---------- */
+
+function openAdd(username = '') {
+  const dialog = $('addDialog');
+  const user = h('input', { type: 'text', autocomplete: 'off', maxLength: 60, spellcheck: false, value: username });
+  const pass = h('input', { type: 'password', autocomplete: 'off', maxLength: 100 });
+  const reveal = button(t('show'), () => {
+    pass.type = pass.type === 'password' ? 'text' : 'password';
+    reveal.textContent = t(pass.type === 'password' ? 'show' : 'hide');
+  }, { class: 'ghost' });
+  const lines = h('textarea', { rows: 6, spellcheck: false, placeholder: 'hocsinh01|matkhau1\nhocsinh02|matkhau2' });
+  const keep = h('input', { type: 'checkbox', checked: true });
+  let bulk = false;
+  const single = h('div', { class: 'fields' },
+    h('label', {}, t('username'), user),
+    h('label', {}, t('password'), h('div', { class: 'password-row' }, pass, reveal)));
+  const many = h('div', { class: 'fields', hidden: true }, h('label', {}, t('bulkHint'), lines));
+  const tab = (text, value) => button(text, () => {
+    bulk = value;
+    single.hidden = bulk;
+    many.hidden = !bulk;
+    tabs.replaceChildren(tab(t('single'), false), tab(t('bulk'), true));
+  }, { class: bulk === value ? '' : 'ghost' });
+  const tabs = h('div', { class: 'chips' });
+  tabs.append(tab(t('single'), false), tab(t('bulk'), true));
+
+  dialog.replaceChildren(h('form', {
+    onsubmit: async (event) => {
+      event.preventDefault();
+      let accounts;
+      if (bulk) {
+        const rows = lines.value.split('\n').map((line) => line.trim()).filter(Boolean);
+        const bad = rows.findIndex((line) => !/^[^|]+\|.{6,}$/.test(line));
+        if (!rows.length || bad >= 0) return toast(t('badLine', bad + 1 || 1));
+        accounts = rows.map((line) => ({ username: line.slice(0, line.indexOf('|')).trim(), password: line.slice(line.indexOf('|') + 1) }));
+      } else {
+        if (!user.value.trim() || pass.value.length < 6) return toast(t('nothing'));
+        accounts = [{ username: user.value.trim(), password: pass.value }];
+      }
+      if (await post('/api/add', { accounts, save: keep.checked })) {
+        dialog.close();
+        dialog.replaceChildren();
+        tracked = accounts[0].username;
+      }
+      return undefined;
+    },
+  },
+  h('h2', {}, t('addTitle')),
+  tabs, single, many,
+  h('label', { class: 'check' }, keep, t('keep')),
+  h('div', { class: 'actions' },
+    h('button', { type: 'submit' }, t('signIn')),
+    button(t('close'), () => dialog.close(), { class: 'quiet' }))));
+  dialog.showModal();
+  (username ? pass : user).focus();
+}
+
+function openSettings() {
+  const { settings } = state;
+  const dialog = $('settingsDialog');
+  const number = (value, min, max) => h('input', { type: 'number', min, max, value });
+  const keys = h('textarea', { rows: 3, spellcheck: false, autocomplete: 'off', placeholder: t('keysSaved', settings.keyCount) });
+  const chatModel = h('input', { type: 'text', value: settings.chatModel });
+  const visionModel = h('input', { type: 'text', value: settings.visionModel });
+  const sttModel = h('input', { type: 'text', value: settings.sttModel });
+  const timing = Object.fromEntries(TIMING_TYPES.map((type) => [type, settings.timing[type].map((v) => number(v, 5, 600))]));
+  const autoRecord = h('input', { type: 'checkbox', checked: settings.autoRecord });
+  const showWindow = h('input', { type: 'checkbox', checked: settings.showWindow });
+  const rounds = number(settings.roundsPerRun, 1, 35);
+  const parallel = number(settings.parallel, 1, 3);
+
+  const save = () => post('/api/settings', {
+    groqKeys: keys.value,
+    chatModel: chatModel.value,
+    visionModel: visionModel.value,
+    sttModel: sttModel.value,
+    timing: Object.fromEntries(TIMING_TYPES.map((type) => [type, timing[type].map((input) => Number(input.value))])),
+    autoRecord: autoRecord.checked,
+    showWindow: showWindow.checked,
+    roundsPerRun: rounds.value,
+    parallel: parallel.value,
+  });
+
+  dialog.replaceChildren(h('form', {
+    onsubmit: async (event) => {
+      event.preventDefault();
+      if (await save()) {
+        dialog.close();
+        toast(t('saved'));
+      }
+    },
+  },
+  h('h2', {}, t('settings')),
+  h('label', {}, t('groqKeys'), keys),
+  h('label', { class: 'check' }, autoRecord, t('autoRecord')),
+  h('div', { class: 'notice' }, t('lockWarning')),
+  h('div', { class: 'pair' }, h('label', {}, t('roundsPerRun'), rounds), h('label', {}, t('parallel'), parallel)),
+  h('fieldset', {}, h('legend', {}, t('timing')),
+    TIMING_TYPES.map((type) => h('div', { class: 'range' }, h('span', {}, t(`type_${type}`)), timing[type][0], h('span', {}, '–'), timing[type][1]))),
+  h('label', {}, t('chatModel'), chatModel),
+  h('label', {}, t('visionModel'), visionModel),
+  h('label', {}, t('sttModel'), sttModel),
+  h('label', { class: 'check' }, showWindow, t('showWindow')),
+  h('div', { class: 'actions' },
+    h('button', { type: 'submit' }, t('save')),
+    button(t('testKey'), async () => {
+      if ((await save()) && (await post('/api/test-key'))) toast(t('keyWorks'));
+    }, { class: 'ghost' }),
+    button(t('close'), () => dialog.close(), { class: 'quiet' }))));
+  dialog.showModal();
+}
+
+/* ---------- shell ---------- */
 
 function downloadCard() {
   return h('section', { class: 'card download' },
@@ -608,122 +616,96 @@ function downloadCard() {
       h('a', { href: REPO }, t('source'))));
 }
 
-function buildDashboardView() {
-  const parts = {
-    banner: h('div', {}),
-    who: h('div', {}),
-    accounts: h('section', { class: 'card' }),
-    stats: h('div', {}),
-    progress: h('section', { class: 'card' }),
-    current: h('section', { class: 'card' }),
-    chart: h('section', { class: 'card' }),
-    ranks: h('div', {}),
-    rounds: h('section', { class: 'card' }),
-  };
+function buildManager() {
+  const search = h('input', { type: 'text', class: 'search', placeholder: t('search'), value: query, oninput: (event) => { query = event.target.value; render(); } });
+  const heading = h('h2', {});
+  const chips = h('div', { class: 'chips' });
+  const selectRow = h('div', {});
+  const list = h('div', {});
+  const notice = h('div', {});
+  const progress = h('section', { class: 'card' });
+  const historyHost = h('div', {});
+  const historyBox = h('details', { class: 'card' }, h('summary', {}, t('history')), historyHost);
   const logBox = h('pre', {});
-  const log = h('details', { class: 'card' }, h('summary', {}, t('log')), logBox);
-  $('main').replaceChildren(...Object.values(parts), log);
+  const log = h('section', { class: 'card' }, h('h2', {}, t('log')), logBox);
+  const bar = h('div', { class: 'bottom' });
+
+  $('main').replaceChildren(
+    notice,
+    h('section', { class: 'card' }, h('div', { class: 'card-head' }, heading, search), chips, selectRow, list),
+    progress, historyBox, log, bar);
 
   return () => {
-    const item = currentAccount();
-    const { dashboard } = item;
-    const { profile, totals, rounds } = dashboard;
+    const accounts = shown();
+    const account = trackedAccount();
+    heading.textContent = `${t('accounts')} (${state.accounts.length})`;
 
-    patch(parts.banner, [Date.now() < celebrateUntil], () => (Date.now() < celebrateUntil
-      ? h('div', { class: 'banner' }, t('signedIn'))
-      : null));
+    patch(notice, [state.settings.keyCount > 0], () => (state.settings.keyCount ? null : h('div', { class: 'notice' }, t('noKey'))));
 
-    patch(parts.who, [item.username, profile], () => h('div', { class: 'who' },
-      h('div', {},
-        h('h1', {}, profile.name || item.username),
-        h('p', { class: 'muted' }, [profile.className, profile.school].filter(Boolean).join(' · '))),
-      h('button', { type: 'button', class: 'ghost', onclick: () => { addingAccount = true; render(); } }, t('addAccount'))));
+    patch(chips, [filter, Object.values(FILTERS).map((test) => state.accounts.filter(test).length)], () => Object.entries(FILTERS)
+      .map(([name, test]) => button(`${t(`filter_${name}`)} (${state.accounts.filter(test).length})`,
+        () => { filter = name; render(); }, { class: filter === name ? '' : 'ghost' })));
 
-    parts.accounts.hidden = listed().length < 2;
-    patch(parts.accounts, [listed().map((entry) => [entry.username, entry.name, entry.phase, entry.dashboard?.currentRound, entry.dashboard?.tests])],
-      () => (listed().length < 2 ? null : accountsCard()));
+    const all = accounts.length > 0 && accounts.every((a) => picked.has(a.username));
+    patch(selectRow, [all, accounts.length], () => (accounts.length ? h('label', { class: 'check select-all' },
+      h('input', {
+        type: 'checkbox',
+        checked: all,
+        onchange: (event) => {
+          accounts.forEach((a) => (event.target.checked ? picked.add(a.username) : picked.delete(a.username)));
+          render();
+        },
+      }), t('selectAll')) : null));
 
-    patch(parts.stats, [dashboard.currentRound, dashboard.latestRound, totals, rounds.length], () => h('div', { class: 'stats' },
-      stat(t('yourRound'), dashboard.currentRound ?? '–'),
-      stat(t('completed'), `${totals.done}/${rounds.length}`),
-      stat(t('totalScore'), totals.score.toLocaleString(lang === 'vi' ? 'vi-VN' : 'en-GB')),
-      stat(t('totalTime'), seconds(totals.time)),
-      stat(t('ioeRound'), dashboard.latestRound ?? '–',
-        dashboard.latestRound && dashboard.currentRound ? t('behind', dashboard.latestRound - dashboard.currentRound) : '')));
+    patch(list, [accounts.map(({ dashboard, ...rest }) => rest), [...picked], account?.username], () => (accounts.length
+      ? accounts.map(accountCard)
+      : h('p', { class: 'muted empty' }, t('empty'))));
 
-    patch(parts.progress, [totals.done, rounds.length], () => {
-      const fill = h('div', {});
-      fill.style.width = `${rounds.length ? (totals.done / rounds.length) * 100 : 0}%`;
-      return [h('h2', {}, t('progress', totals.done, rounds.length)), h('div', { class: 'progress' }, fill)];
-    });
+    patch(progress, [account && [account.username, account.name, account.progress, account.dashboard?.tests, account.summary]], () => progressCard(account));
+    patch(historyHost, [account && [account.username, BUSY.includes(account.phase), account.dashboard?.rounds]], () => historyBody(account));
 
-    patch(parts.current, [item.username, item.phase, item.message, dashboard.currentRound, dashboard.tests, state.settings], () => currentRoundCard(item));
-
-    patch(parts.chart, [rounds, chartBy], () => [
-      h('div', { class: 'card-head' },
-        h('h2', {}, t('chartTitle')),
-        h('div', { class: 'chips' },
-          chip(chartBy === 'score', t('byScore'), () => { chartBy = 'score'; render(); }),
-          chip(chartBy === 'time', t('byTime'), () => { chartBy = 'time'; render(); }))),
-      chart(rounds),
+    const chosen = state.accounts.filter((a) => picked.has(a.username)).map((a) => a.username);
+    patch(bar, [chosen], () => [
+      button(t('add'), () => openAdd()),
+      button(t('start'), () => post('/api/start', { usernames: chosen }), { class: 'ghost', disabled: !chosen.length }),
+      button(t('stop'), () => post('/api/stop', { usernames: chosen }), { class: 'ghost', disabled: !chosen.length }),
+      button(t('remove'), async () => {
+        if (!confirm(t('removeAsk', chosen.length))) return;
+        if (await post('/api/remove', { usernames: chosen })) picked.clear();
+        render();
+      }, { class: 'danger', disabled: !chosen.length }),
     ]);
-
-    const rank = dashboard.rank ?? {};
-    patch(parts.ranks, [rank], () => {
-      const known = [['rankSchool', rank.school], ['rankWard', rank.ward], ['rankProvince', rank.province], ['rankNation', rank.nation]]
-        .filter(([, value]) => value > 0);
-      return known.length
-        ? [h('h2', {}, t('ranks')), h('div', { class: 'stats' }, known.map(([label, value]) => stat(t(label), `#${value}`)))]
-        : null;
-    });
-
-    patch(parts.rounds, [rounds, roundFilter], () => roundsCard(rounds));
 
     const text = state.logs.join('\n');
     if (logBox.textContent !== text) {
+      const atEnd = logBox.scrollHeight - logBox.scrollTop - logBox.clientHeight < 40;
       logBox.textContent = text;
-      logBox.scrollTop = logBox.scrollHeight;
+      if (atEnd) logBox.scrollTop = logBox.scrollHeight;
     }
   };
 }
-
-/* ---------- shell ---------- */
-
-let update = () => {};
 
 function drawChrome() {
   document.documentElement.lang = lang;
   $('unofficial').textContent = t('unofficial');
   $('langButton').textContent = lang === 'vi' ? 'EN' : 'VI';
   $('settingsButton').hidden = HOSTED;
-  const signedIn = state?.accounts.filter((entry) => entry.dashboard) ?? [];
-  const picker = $('accountSelect');
-  picker.hidden = signedIn.length < 2;
-  patch(picker, signedIn.map((entry) => [entry.username, entry.name]),
-    () => signedIn.map((entry) => h('option', { value: entry.username }, entry.name || entry.username)));
-  if (!picker.hidden) picker.value = currentAccount()?.username ?? '';
 }
 
 function render() {
+  drawChrome();
   if (HOSTED) {
-    drawChrome();
     $('main').replaceChildren(downloadCard());
     return;
   }
   if (!state) return;
-  const waiting = account(pending);
-  if (waiting?.phase === 'signed-in' && waiting.dashboard) {
-    select(pending);
-    pending = '';
-    addingAccount = false;
-    celebrateUntil = Date.now() + 8000;
-    toast(t('signedIn'));
+  for (const account of state.accounts) {
+    if (previous.get(account.username) === 'signing-in' && account.phase === 'ready') toast(`${title(account)}: ${t('signedIn')}`);
   }
-  drawChrome();
-  const next = `${addingAccount || !currentAccount() ? 'login' : 'dashboard'}:${lang}`;
-  if (next !== view) {
-    view = next;
-    update = next.startsWith('login') ? buildLogin() : buildDashboardView();
+  previous = new Map(state.accounts.map((a) => [a.username, a.phase]));
+  if (builtFor !== lang) {
+    builtFor = lang;
+    update = buildManager();
   }
   update();
 }
@@ -737,52 +719,6 @@ async function poll() {
   } catch {
     toast(t('offline'));
   }
-}
-
-function openSettings() {
-  const { settings } = state;
-  const dialog = $('settingsDialog');
-  const key = h('input', { type: 'password', autocomplete: 'off', placeholder: settings.hasKey ? t('keySaved') : 'gsk_…' });
-  const chatModel = h('input', { type: 'text', value: settings.chatModel });
-  const visionModel = h('input', { type: 'text', value: settings.visionModel });
-  const sttModel = h('input', { type: 'text', value: settings.sttModel });
-  const delayMin = h('input', { type: 'number', min: 1, max: 30, value: settings.delayMin });
-  const delayMax = h('input', { type: 'number', min: 1, max: 30, value: settings.delayMax });
-  const save = () => post('/api/settings', {
-    groqKey: key.value,
-    chatModel: chatModel.value,
-    visionModel: visionModel.value,
-    sttModel: sttModel.value,
-    delayMin: delayMin.value,
-    delayMax: delayMax.value,
-  });
-
-  dialog.replaceChildren(h('form', {
-    onsubmit: async (event) => {
-      event.preventDefault();
-      if (await save()) {
-        dialog.close();
-        toast(t('saved'));
-      }
-    },
-  },
-  h('h2', {}, t('settings')),
-  h('label', {}, t('groqKey'), key),
-  h('label', {}, t('chatModel'), chatModel),
-  h('label', {}, t('visionModel'), visionModel),
-  h('label', {}, t('sttModel'), sttModel),
-  h('div', { class: 'pair' }, h('label', {}, t('delayMin'), delayMin), h('label', {}, t('delayMax'), delayMax)),
-  h('div', { class: 'actions' },
-    h('button', { type: 'submit' }, t('save')),
-    h('button', {
-      type: 'button',
-      class: 'ghost',
-      onclick: async () => {
-        if ((await save()) && (await post('/api/test-key'))) toast(t('keyWorks'));
-      },
-    }, t('testKey')),
-    h('button', { type: 'button', class: 'quiet', onclick: () => dialog.close() }, t('close')))));
-  dialog.showModal();
 }
 
 const prefersDark = matchMedia('(prefers-color-scheme: dark)').matches;
@@ -799,10 +735,6 @@ $('langButton').addEventListener('click', () => {
   render();
 });
 $('settingsButton').addEventListener('click', () => state && openSettings());
-$('accountSelect').addEventListener('change', (event) => {
-  select(event.target.value);
-  render();
-});
 
 if (HOSTED) {
   render();

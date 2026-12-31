@@ -1,28 +1,38 @@
-export const TYPE = { trueFalse: 1, fillBlank: 2, rewrite: 3, matching: 7, choice: 10 };
+export const TYPE = { trueFalse: 1, fillBlank: 2, rewrite: 3, order: 5, matching: 7, choice: 10 };
 const CONTENT = { image: 1, audio: 2 };
-const KIND = { 1: 'true_false', 2: 'fill_blank', 3: 'rewrite', 10: 'choice' };
+const KIND = { 1: 'true_false', 2: 'fill_blank', 3: 'rewrite', 5: 'order', 10: 'choice' };
+// joins the ordered fragments of a sentence inside this app; IOE gets another format
+const PIECE = '¦';
 
-// Measured on live grade 8 games on 2026-12-31. build = version of the game's code bundle.
+// Measured on live grade 8 games on 2026-12-31.
+// gameId = the id IOE's round list uses; apiKey = the key that game sends with its requests.
 // submit 'bulk' sends everything with finishgame, 'check' also calls AnswerCheck per question.
-// gameId = the id IOE's round list uses for the game.
 export const GAMES = {
   // round 17: these answer formats were accepted by IOE
-  'chim-hai-tao': { gameId: 63, submit: 'bulk', types: [1, 10], build: '811ad' },
-  'hanh-tinh-tim': { gameId: 61, submit: 'check', types: [3], build: 'c3ef4' },
-  'ghep-cap': { gameId: 59, submit: 'check', types: [7], build: '48906' },
-  'don-rac-bai-bien': { gameId: 51, submit: 'check', types: [1, 2, 10], build: 'e04a2' },
-  // round 18: formats read from each game's code, not submitted yet
-  'tai-tao-san-ho': { gameId: 52, submit: 'check', types: [2, 10], build: '6e9ae' },
-  'chinh-phuc-fansipan': { gameId: 50, submit: 'check', types: [2, 10], build: 'f9fc7', pictures: true },
-  'cuon-giay-bi-an': { gameId: 93, submit: 'bulk', types: [3], build: '458e1', cloze: true },
+  'chim-hai-tao': { gameId: 63, apiKey: 'gameioe', submit: 'bulk', types: [1, 10] },
+  'hanh-tinh-tim': { gameId: 61, apiKey: 'gameioe', submit: 'check', types: [3] },
+  'ghep-cap': { gameId: 59, apiKey: 'gameioe', submit: 'check', types: [7] },
+  'don-rac-bai-bien': { gameId: 51, apiKey: 'gameioe', submit: 'check', types: [1, 2, 10] },
+  // rounds 18 and 19: exams load over the api; submit formats read from the game code
+  'tai-tao-san-ho': { gameId: 52, apiKey: 'SAN_HO', submit: 'check', types: [2, 10] },
+  'chinh-phuc-fansipan': { gameId: 50, apiKey: 'gameioe', submit: 'check', types: [2, 10], pictures: true },
+  'cuon-giay-bi-an': { gameId: 93, apiKey: 'string', style: 'v3', submit: 'bulk', types: [3], cloze: true },
+  'tham-hiem-dai-duong': { gameId: 58, apiKey: 'ioe_game_16', submit: 'bulk', types: [3], cloze: true, capitalPoint: true },
+  'bach-tuoc-thu-ngoc': { gameId: 60, apiKey: 'gameioe', submit: 'check', types: [5], capitalPoint: true },
+  'le-nghinh-ong': { gameId: 98, apiKey: 'string', style: 'v3', submit: 'check', types: [1] },
 };
 
 export class Unsupported extends Error {}
 
 export const blankLengths = (template) => (String(template).match(/\*+/g) ?? []).map((run) => run.length);
 
-// Numbered gaps in a passage: "Many local (1) ___ came".
-export const countGaps = (passage) => (String(passage).match(/_{2,}/g) ?? []).length;
+// The gaps of a passage: "(1) ___" or partial words like "(1) envi*********".
+export function passageGaps(passage) {
+  const lines = String(passage).match(/_{2,}/g);
+  if (lines) return { count: lines.length };
+  const lengths = blankLengths(passage);
+  return { count: lengths.length, lengths: lengths.length ? lengths : undefined };
+}
 
 // Given "co***" and "coral", the letters the player types are "ral". null if the word does not fit.
 export function hiddenLetters(template, word) {
@@ -34,6 +44,31 @@ export function hiddenLetters(template, word) {
     && text.toLowerCase().startsWith(before.toLowerCase())
     && text.toLowerCase().endsWith(after.toLowerCase());
   return fits ? text.slice(before.length, before.length + stars.length) : null;
+}
+
+const squash = (text) => String(text).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+
+// Puts the fragments in the order that spells the given sentence, or null if none does.
+export function orderFragments(fragments, sentence) {
+  const target = squash(sentence);
+  const words = fragments.filter((piece) => squash(piece));
+  const marks = fragments.filter((piece) => !squash(piece)); // punctuation on its own goes last
+  const used = new Array(words.length).fill(false);
+  const picked = [];
+  const walk = (at) => {
+    if (picked.length === words.length) return at === target.length;
+    for (let i = 0; i < words.length; i += 1) {
+      const piece = squash(words[i]);
+      if (used[i] || !target.startsWith(piece, at)) continue;
+      used[i] = true;
+      picked.push(words[i]);
+      if (walk(at + piece.length)) return true;
+      used[i] = false;
+      picked.pop();
+    }
+    return false;
+  };
+  return walk(0) ? [...picked, ...marks].join(PIECE) : null;
 }
 
 function permutations(list) {
@@ -54,6 +89,7 @@ export function fitWordsToBlanks(template, words) {
 }
 
 export function solveFromPayload(q) {
+  if (q.blanks) return q.gapLengths ? fitWordsToBlanks(q.passage, q.options) : null;
   if (q.type === TYPE.matching) {
     return q.text && q.options.length === 1 && q.options[0] ? `${q.text}|${q.options[0]}` : null;
   }
@@ -66,7 +102,7 @@ export function isValidAnswer(q, answer) {
   if (q.blanks) {
     const words = answer.split('|');
     return words.length === q.blanks && new Set(words).size === words.length
-      && words.every((word) => q.options.includes(word));
+      && words.every((word, i) => q.options.includes(word) && (!q.gapLengths || word.length === q.gapLengths[i]));
   }
   switch (q.type) {
     case TYPE.trueFalse:
@@ -75,6 +111,10 @@ export function isValidAnswer(q, answer) {
       return q.options.includes(answer);
     case TYPE.matching:
       return answer === solveFromPayload(q);
+    case TYPE.order: {
+      const sorted = (list) => JSON.stringify([...list].sort());
+      return sorted(answer.split(PIECE)) === sorted(q.options);
+    }
     case TYPE.fillBlank: {
       const lengths = blankLengths(q.text);
       return lengths.length === 1 && answer.length === lengths[0] && !answer.includes('|');
@@ -124,10 +164,15 @@ export function fromBank(bank, q) {
   return hit && hit.text === q.text && isValidAnswer(q, hit.ans) ? hit.ans : null;
 }
 
+// The exact item each game sends. Some spell it "Point", others "point".
 export function toSubmitItem(q, ans) {
-  // The matching game spells it "Point"; the others use "point".
-  if (q.type === TYPE.matching) return { questId: q.id, ans, Point: q.point };
-  if (q.blanks) return { ans, point: q.point, questId: q.id, position: q.position };
+  // The ordering game sends the finished sentence one character at a time.
+  if (q.type === TYPE.order) {
+    return { questId: q.id, ans: ans.split(PIECE).join(' ').split('').join('|'), Point: q.point };
+  }
+  if (q.type === TYPE.matching || q.capitalPoint) return { questId: q.id, ans, Point: q.point };
+  // the newer engine also says where the question is
+  if (q.positioned) return { ans, point: q.point, questId: q.id, position: q.position };
   return { questId: q.id, point: q.point, ans };
 }
 
@@ -142,6 +187,7 @@ export function normalise(q, raw) {
     return /^true$/i.test(text) ? 'True' : /^false$/i.test(text) ? 'False' : text;
   }
   if (q.type === TYPE.choice) return sameAs(q.options, text);
+  if (q.type === TYPE.order) return orderFragments(q.options, text) ?? text;
   if (q.type === TYPE.rewrite) return text.split('|').map((word) => word.trim()).join('|');
   if (q.type === TYPE.fillBlank && text.length !== blankLengths(q.text)[0]) {
     return hiddenLetters(q.text, text) ?? text;
@@ -158,8 +204,11 @@ const SYSTEM = [
   'If the signs finish a word (co*** is coral), answer only the hidden letters ("ral").',
   'rewrite: the words for the blanks in second_sentence, in order, joined with |.',
   'Each * is one letter, so every word must match its count in blank_letters.',
+  'order: arrange the fragments into one correct English sentence and answer with that sentence,',
+  'using every fragment exactly once and changing nothing.',
   'cloze: the passage has numbered gaps. Give one option per gap, in gap order, joined with |.',
-  'Use each option at most once.',
+  'Use each option at most once. With blank_letters, an option is the missing end of a word and must',
+  'have that many letters (envi********* takes "ronmental").',
   'An attached picture shows what the sentence is about.',
 ].join('\n');
 
@@ -167,13 +216,14 @@ export function buildMessages(passage, questions, heard, rejected, picture) {
   const items = questions.map((q) => ({
     id: String(q.id),
     kind: q.blanks ? 'cloze' : KIND[q.type],
-    sentence: q.blanks || q.textType === CONTENT.audio ? undefined : q.text,
+    sentence: q.blanks || q.type === TYPE.order || q.textType === CONTENT.audio ? undefined : q.text,
     second_sentence: q.type === TYPE.rewrite && !q.blanks ? q.desc : undefined,
     prompt: q.type === TYPE.choice && !q.descType ? q.desc || undefined : undefined,
     options: q.type === TYPE.choice || q.blanks ? q.options : undefined,
+    fragments: q.type === TYPE.order ? q.options.map((piece) => piece.trim()) : undefined,
     gaps: q.blanks,
     hint_words: q.type === TYPE.rewrite && !q.blanks ? q.options : undefined,
-    blank_letters: q.blanks ? undefined
+    blank_letters: q.blanks ? q.gapLengths
       : q.type === TYPE.fillBlank ? blankLengths(q.text)
         : q.type === TYPE.rewrite ? blankLengths(q.desc) : undefined,
     heard: heard.get(q.id),
@@ -195,6 +245,8 @@ function httpsUrl(link, what) {
   return url;
 }
 
+const plain = (html) => String(html).replace(/<[^>]+>/g, ' ');
+
 // Returns one { q, ans, source } per question, or throws. Runs before startgame, so a
 // failure never leaves a test half done.
 export async function solveExam(exam, { bank, groq }) {
@@ -209,11 +261,13 @@ export async function solveExam(exam, { bank, groq }) {
     }
   }
 
-  let { questions } = exam;
+  let questions = exam.questions.map((q) => ({ ...q, capitalPoint: game.capitalPoint, positioned: game.style === 'v3' }));
   if (game.cloze) {
-    const blanks = countGaps(exam.passage.content);
-    if (questions.length !== 1 || !blanks) throw new Unsupported('this passage layout is not handled');
-    questions = [{ ...questions[0], blanks }];
+    // Some games put the passage in the question itself.
+    const passage = exam.passage.content || questions[0].text;
+    const gaps = passageGaps(passage);
+    if (questions.length !== 1 || !gaps.count) throw new Unsupported('this passage layout is not handled');
+    questions = [{ ...questions[0], blanks: gaps.count, gapLengths: gaps.lengths, passage }];
   }
 
   const answers = new Map();
@@ -229,7 +283,7 @@ export async function solveExam(exam, { bank, groq }) {
     if (!groq) throw new Error(`${open.length} question(s) need ai. add your groq key in settings`);
     const passage = exam.passage.type === CONTENT.audio
       ? await groq.transcribe(httpsUrl(exam.passage.content, 'audio'))
-      : String(exam.passage.content).replace(/<[^>]+>/g, ' ');
+      : plain(game.cloze ? questions[0].passage : exam.passage.content);
     const heard = new Map();
     let pending = [];
     for (const q of open) {
@@ -259,11 +313,21 @@ export async function solveExam(exam, { bank, groq }) {
       }
     };
 
-    for (let attempt = 0; attempt < 2 && pending.length; attempt += 1) {
+    let failure = '';
+    for (let attempt = 0; attempt < 3 && pending.length; attempt += 1) {
       const text = pending.filter((q) => !pictured(q));
-      const groups = [...(text.length ? [text] : []), ...pending.filter(pictured).map((q) => [q])];
+      // Small batches: shorter replies, and one bad reply does not lose the rest.
+      const groups = [];
+      for (let i = 0; i < text.length; i += 5) groups.push(text.slice(i, i + 5));
+      groups.push(...pending.filter(pictured).map((q) => [q]));
       const replies = {};
-      for (const group of groups) Object.assign(replies, (await ask(group))?.answers);
+      for (const group of groups) {
+        try {
+          Object.assign(replies, (await ask(group))?.answers);
+        } catch (error) {
+          failure = error.message;
+        }
+      }
       pending = pending.filter((q) => {
         const ans = normalise(q, replies[q.id]);
         if (isValidAnswer(q, ans)) {
@@ -275,7 +339,8 @@ export async function solveExam(exam, { bank, groq }) {
       });
     }
     if (pending.length) {
-      throw new Error(`no valid answer for question(s) ${pending.map((q) => q.id).join(', ')}. test not started`);
+      const which = pending.slice(0, 3).map((q) => `${q.id} (type ${q.type}, got "${String(rejected[q.id]).slice(0, 40)}")`);
+      throw new Error(`no valid answer for question(s) ${which.join(', ')}. test not started${failure && `. ${failure}`}`);
     }
   }
   return questions.map((q) => answers.get(q.id));

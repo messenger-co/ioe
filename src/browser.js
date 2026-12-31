@@ -2,20 +2,21 @@ import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 
 function findBrowser() {
-  const candidates = [
-    process.env.IOE_BROWSER,
+  // IOE_BROWSER, when set, is the only browser used.
+  const candidates = process.env.IOE_BROWSER ? [process.env.IOE_BROWSER] : [
     `${process.env['ProgramFiles(x86)']}\\Microsoft\\Edge\\Application\\msedge.exe`,
     `${process.env.ProgramFiles}\\Microsoft\\Edge\\Application\\msedge.exe`,
     `${process.env.ProgramFiles}\\Google\\Chrome\\Application\\chrome.exe`,
     `${process.env.LOCALAPPDATA}\\Google\\Chrome\\Application\\chrome.exe`,
   ];
-  const found = candidates.find((path) => path && existsSync(path));
+  const found = candidates.find((path) => existsSync(path));
   if (!found) throw new Error('no edge or chrome found. set IOE_BROWSER to the .exe');
   return found;
 }
 
 // DevTools protocol over the browser's debugging pipe: no tcp port for anything else to attach to.
-export async function launch(profileDir) {
+// Unless `visible`, the window is an ordinary one placed off screen.
+export async function launch(profileDir, { visible = false } = {}) {
   const child = spawn(findBrowser(), [
     '--remote-debugging-pipe',
     `--user-data-dir=${profileDir}`,
@@ -25,6 +26,7 @@ export async function launch(profileDir) {
     '--disable-backgrounding-occluded-windows',
     '--disable-renderer-backgrounding',
     '--window-size=1100,850',
+    ...(visible ? [] : ['--window-position=-32000,-32000']),
     'about:blank',
   ], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
 
@@ -132,12 +134,30 @@ export async function launch(profileDir) {
         await send('Input.insertText', { text }, sessionId);
       },
       async watchRequests(handler) {
-        listeners.set('Network.requestWillBeSent', ({ request }) => handler(request.url, request.postData));
+        listeners.set('Network.requestWillBeSent', ({ request }) => handler(request.url, request.postData, request.headers));
         await send('Network.enable', {}, sessionId);
       },
-      async show(windowState) {
+      // Hands over the status and body of each reply whose address `wanted` accepts.
+      async watchReplies(wanted, handler) {
+        const replies = new Map();
+        listeners.set('Network.responseReceived', ({ requestId, response, type }) => {
+          if (type !== 'Preflight' && wanted(response.url)) replies.set(requestId, response.status);
+        });
+        listeners.set('Network.loadingFinished', ({ requestId }) => {
+          const status = replies.get(requestId);
+          if (status === undefined) return;
+          replies.delete(requestId);
+          send('Network.getResponseBody', { requestId }, sessionId)
+            .then(({ body }) => handler(status, body))
+            .catch(() => {});
+        });
+        await send('Network.enable', {}, sessionId);
+      },
+      // Brings the window on screen, for the times a person has to do something in it.
+      async reveal() {
         const { windowId } = await send('Browser.getWindowForTarget', { targetId });
-        await send('Browser.setWindowBounds', { windowId, bounds: { windowState } });
+        await send('Browser.setWindowBounds', { windowId, bounds: { windowState: 'normal' } });
+        await send('Browser.setWindowBounds', { windowId, bounds: { left: 80, top: 60 } });
       },
     };
   } catch (error) {
