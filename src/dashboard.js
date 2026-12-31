@@ -45,6 +45,7 @@ export function buildDashboard(games, schedule, history) {
       slug: slugOfGame.get(game.gameId) ?? null,
       optional: game.orderView > 4,
       attempts: game.LanThi,
+      status: game.Status,
       score: game.mark,
       time: game.totalTime,
     }))

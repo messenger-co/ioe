@@ -62,7 +62,11 @@ export async function submitExam(ioe, ticket, exam, answers, { settings, log, pr
   return { point: end.point, total, passed, confirmed, broken };
 }
 
-const open = (tests) => tests.filter((test) => test.n <= 4 && !test.attempts);
+// IOE's round list says 2 for a passed test. Any other one can be played (again), and IOE lets
+// a round be recorded only when all four are passed.
+const PASSED = 2;
+const TRIES = 2; // per test and run
+const open = (tests) => tests.filter((test) => test.n <= 4 && test.status !== PASSED);
 
 const notOpenYet = ({ round, opens }) =>
   `round ${round} is not open yet${opens ? `, it opens on ${new Date(opens).toLocaleDateString('en-GB')}` : ''}`;
@@ -76,36 +80,44 @@ export async function runRounds({ ioe, settings, bank, groq, log, stopRequested,
     progress.round(state.round, state.tests.filter((test) => test.n <= 4));
 
     for (const test of open(state.tests)) {
-      if (stopRequested()) return { stopped: true, message: 'stopped' };
-      progress.test(test.n, { state: 'solving' });
-      try {
-        const { exam, ticket } = await ioe.openExam(test, state.round);
-        log(`test ${test.n}: ${exam.slug}`);
-        let answers;
+      for (let attempt = 1; ; attempt += 1) {
+        if (stopRequested()) return { stopped: true, message: 'stopped' };
+        progress.test(test.n, { state: 'solving' });
         try {
-          answers = await solveExam(exam, { bank, groq });
+          const { exam, ticket } = await ioe.openExam(test, state.round);
+          log(`test ${test.n}: ${exam.slug}`);
+          let answers;
+          try {
+            answers = await solveExam(exam, { bank, groq });
+          } catch (error) {
+            // Keep the exam, so the question that could not be solved can be looked at.
+            log(`exam saved to ${dump(exam)}`);
+            throw error;
+          }
+          if (stopRequested()) {
+            progress.test(test.n, { state: 'todo' });
+            return { stopped: true, message: 'stopped' };
+          }
+          progress.test(test.n, { state: 'answering', answered: 0, total: answers.length });
+          const result = await submitExam(ioe, ticket, exam, answers, {
+            settings,
+            log,
+            progress: (step) => progress.test(test.n, step),
+          });
+          learn(result.confirmed);
+          if (result.broken) throw new Error(result.broken);
+          if (result.passed) {
+            progress.test(test.n, { state: 'done', score: result.point });
+            break;
+          }
+          // Keep what was answered too, to see what went wrong.
+          log(`exam saved to ${dump({ ...exam, given: answers.map(({ q, ans }) => ({ id: q.id, ans })) })}`);
+          if (attempt >= TRIES) throw new Error(`test ${test.n} not passed in ${TRIES} tries, stopping`);
+          log(`test ${test.n} not passed, trying once more`);
         } catch (error) {
-          // Keep the exam, so the question that could not be solved can be looked at.
-          log(`exam saved to ${dump(exam)}`);
+          progress.test(test.n, { state: 'failed' });
           throw error;
         }
-        if (stopRequested()) {
-          progress.test(test.n, { state: 'todo' });
-          return { stopped: true, message: 'stopped' };
-        }
-        progress.test(test.n, { state: 'answering', answered: 0, total: answers.length });
-        const result = await submitExam(ioe, ticket, exam, answers, {
-          settings,
-          log,
-          progress: (step) => progress.test(test.n, step),
-        });
-        learn(result.confirmed);
-        if (result.broken) throw new Error(result.broken);
-        if (!result.passed) throw new Error(`test ${test.n} not passed, stopping so attempts aren't wasted`);
-        progress.test(test.n, { state: 'done', score: result.point });
-      } catch (error) {
-        progress.test(test.n, { state: 'failed' });
-        throw error;
       }
     }
 

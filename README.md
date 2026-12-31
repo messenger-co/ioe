@@ -28,7 +28,8 @@ round. Do not run one account in two places.
 
 - Several accounts: start, stop or remove them one by one or all selected, with status filters
 - Live view of the 4 tests of the tracked account, and a system log
-- Optional: record the result when the 4 tests are done and go on to later rounds
+- A test that is not passed is played once more; IOE allows redoing a test until the round is recorded
+- Optional: record the result when the 4 tests are passed and go on to later rounds
 - Seconds per test can be set for each question type; several Groq keys can share the load
 - Every round with score, time and date, a chart and CSV export
 - English and Vietnamese, light and dark

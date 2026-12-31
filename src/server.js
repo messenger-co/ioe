@@ -91,7 +91,7 @@ function summarise(item) {
   const needed = dashboard.tests.filter((test) => !test.optional);
   account.summary = {
     round: dashboard.currentRound,
-    tests: needed.filter((test) => test.attempts).length,
+    tests: needed.filter((test) => test.status === 2).length,
     roundsDone: dashboard.totals.done,
     score: dashboard.totals.score,
   };
@@ -104,7 +104,11 @@ function progressFor(item) {
     round(round, tests) {
       item.progress = {
         round,
-        tests: tests.map((test) => ({ n: test.n, state: test.attempts ? 'done' : 'todo', score: test.attempts ? test.score : null })),
+        tests: tests.map((test) => ({
+          n: test.n,
+          state: test.status === 2 ? 'done' : test.attempts ? 'failed' : 'todo',
+          score: test.attempts ? test.score : null,
+        })),
       };
     },
     test(n, change) {

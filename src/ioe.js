@@ -74,6 +74,7 @@ export function createIoe(account) {
             gameId: game.gameId,
             idExercise: game.idexercise,
             attempts: game.LanThi,
+            status: game.Status,
             score: game.mark,
             time: game.totalTime,
           }))
