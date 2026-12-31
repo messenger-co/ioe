@@ -300,8 +300,11 @@ export async function solveExam(exam, { bank, groq }) {
   if (!game) throw new Unsupported(`game "${exam.slug}" is not mapped yet`);
   if (exam.passage.type === CONTENT.image) throw new Unsupported('picture passages are not handled');
   for (const q of exam.questions) {
-    const image = !game.anyContent && (q.textType === CONTENT.image || (q.descType === CONTENT.image && !game.pictures)
-      || q.optionTypes.includes(CONTENT.image));
+    // A question that carries its own one match needs no looking at pictures.
+    const paired = q.type === TYPE.matching && q.options.length === 1;
+    const image = !game.anyContent && !paired
+      && (q.textType === CONTENT.image || (q.descType === CONTENT.image && !game.pictures)
+        || q.optionTypes.includes(CONTENT.image));
     if (!game.types.includes(q.type) || image) {
       throw new Unsupported(`question ${q.id}: type ${q.type}${image ? ' with images' : ''} is not handled in ${exam.slug}`);
     }
