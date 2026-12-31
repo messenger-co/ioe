@@ -65,7 +65,7 @@ Measured on grades 6 to 8, 2026-12-31. IOE can change games at any time.
 | don-rac-bai-bien | listening | accepted by IOE |
 | tham-hiem-dai-duong | passage, partial words | accepted by IOE |
 | bach-tuoc-thu-ngoc | sentence order | accepted by IOE |
-| tai-tao-san-ho | listening choice | read from game code |
+| tai-tao-san-ho | listening choice | accepted by IOE |
 | chinh-phuc-fansipan | picture blank | accepted by IOE |
 | cuon-giay-bi-an | passage with word bank | accepted by IOE |
 | thuy-thu | passage with word bank | accepted by IOE |
