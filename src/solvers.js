@@ -24,7 +24,8 @@ export const GAMES = {
   'le-nghinh-ong': { gameId: 98, apiKey: 'string', style: 'v3', submit: 'check', types: [1] },
   'luyen-nghe-cung-caradoc': { gameId: 62, apiKey: 'gameioe', submit: 'bulk', types: [10] },
   'thanh-pho-xanh': { gameId: 89, apiKey: 'string', style: 'v3', submit: 'check', types: [10] },
-  'chien-binh-heo-hong': { gameId: 56, apiKey: 'gameioe', submit: 'bulk', types: [3], cloze: true, capitalPoint: true },
+  // either one passage (type 3) or ten sentences sharing a word list (type 2)
+  'chien-binh-heo-hong': { gameId: 56, apiKey: 'gameioe', submit: 'bulk', types: [2, 3], cloze: true, wordBank: true, capitalPoint: true },
   // a passage with a choice for each numbered gap; the "question" is just the number
   'lau-dai-tren-may': { gameId: 55, apiKey: 'gameioe', submit: 'bulk', types: [10], capitalPoint: true },
 };
@@ -133,6 +134,7 @@ export function solveFromPayload(q) {
 
 export function isValidAnswer(q, answer) {
   if (typeof answer !== 'string' || !answer) return false;
+  if (q.shared) return q.options.includes(answer);
   if (q.blanks) {
     const words = answer.split('|');
     return words.length === q.blanks && new Set(words).size === words.length
@@ -217,6 +219,7 @@ export function normalise(q, raw) {
   if (typeof raw !== 'string') return '';
   const text = raw.trim();
   if (q.blanks) return text.split('|').map((word) => sameAs(q.options, word)).join('|');
+  if (q.shared) return sameAs(q.options, text);
   if (q.type === TYPE.trueFalse) {
     return /^true$/i.test(text) ? 'True' : /^false$/i.test(text) ? 'False' : text;
   }
@@ -245,21 +248,23 @@ const SYSTEM = [
   'cloze: the passage has numbered gaps. Give one option per gap, in gap order, joined with |.',
   'Use each option at most once. With blank_letters, an option is the missing end of a word and must',
   'have that many letters (envi********* takes "ronmental").',
+  'word_bank: the option that fills the ______ gap. These sentences share the options, one each.',
   'An attached picture shows what the sentence is about.',
 ].join('\n');
 
 export function buildMessages(passage, questions, heard, rejected, picture) {
   const items = questions.map((q) => ({
     id: String(q.id),
-    kind: q.blanks ? 'cloze' : KIND[q.type],
+    kind: q.blanks ? 'cloze' : q.shared ? 'word_bank' : KIND[q.type],
     sentence: q.blanks || q.type === TYPE.order || q.textType === CONTENT.audio ? undefined : q.text,
     second_sentence: q.type === TYPE.rewrite && !q.blanks ? q.desc : undefined,
     prompt: q.type === TYPE.choice && !q.descType ? q.desc || undefined : undefined,
-    options: q.type === TYPE.choice || q.blanks ? q.options : undefined,
+    options: q.type === TYPE.choice || q.blanks || q.shared ? q.options : undefined,
     fragments: q.type === TYPE.order ? q.options.map((piece) => piece.trim()) : undefined,
     gaps: q.blanks,
     hint_words: q.type === TYPE.rewrite && !q.blanks ? q.options : undefined,
     blank_letters: q.blanks ? q.gapLengths
+      : q.shared ? undefined
       : q.type === TYPE.fillBlank ? blankLengths(q.text)
         : q.type === TYPE.rewrite ? blankLengths(q.desc) : undefined,
     heard: heard.get(q.id),
@@ -298,7 +303,13 @@ export async function solveExam(exam, { bank, groq }) {
   }
 
   let questions = exam.questions.map((q) => ({ ...q, capitalPoint: game.capitalPoint, positioned: game.style === 'v3' }));
-  if (game.cloze) {
+  const wordBank = game.wordBank && exam.questions.every((q) => q.type === TYPE.fillBlank);
+  if (wordBank) {
+    if (!exam.wordBank?.length) throw new Unsupported('the word list for these sentences is missing');
+    // One word per sentence out of a shared list. Sorted, so its order says nothing.
+    const words = [...exam.wordBank].sort();
+    questions = questions.map((q) => ({ ...q, text: q.desc || q.text, options: words, shared: true }));
+  } else if (game.cloze) {
     // Some games put the passage in the question itself.
     const passage = exam.passage.content || questions[0].text;
     const gaps = passageGaps(passage);
@@ -319,7 +330,7 @@ export async function solveExam(exam, { bank, groq }) {
     if (!groq) throw new Error(`${open.length} question(s) need ai. add your groq key in settings`);
     const passage = exam.passage.type === CONTENT.audio
       ? await groq.transcribe(httpsUrl(exam.passage.content, 'audio'))
-      : plain(game.cloze ? questions[0].passage : exam.passage.content);
+      : plain(questions[0].passage ?? exam.passage.content);
     const heard = new Map();
     let pending = [];
     for (const q of open) {
@@ -352,9 +363,11 @@ export async function solveExam(exam, { bank, groq }) {
     let failure = '';
     for (let attempt = 0; attempt < 3 && pending.length; attempt += 1) {
       const text = pending.filter((q) => !pictured(q));
-      // Small batches: shorter replies, and one bad reply does not lose the rest.
+      // Small batches: shorter replies, and one bad reply does not lose the rest. Sentences
+      // sharing a word list go together, so no word is given out twice.
       const groups = [];
-      for (let i = 0; i < text.length; i += 5) groups.push(text.slice(i, i + 5));
+      const size = wordBank ? text.length : 5;
+      for (let i = 0; i < text.length; i += size) groups.push(text.slice(i, i + size));
       groups.push(...pending.filter(pictured).map((q) => [q]));
       const replies = {};
       for (const group of groups) {
@@ -364,9 +377,18 @@ export async function solveExam(exam, { bank, groq }) {
           failure = error.message;
         }
       }
+      // A shared word claimed by two sentences is wrong for at least one of them.
+      const claims = new Map();
+      if (wordBank) {
+        const taken = [...answers.values()].map((entry) => entry.ans);
+        for (const word of [...taken, ...pending.map((q) => normalise(q, replies[q.id]))]) {
+          claims.set(word, (claims.get(word) ?? 0) + 1);
+        }
+      }
       pending = pending.filter((q) => {
         const ans = normalise(q, replies[q.id]);
-        const doubtful = q.type === TYPE.order && attempt < 2 && !looksLikeSentence(q, ans);
+        const doubtful = attempt < 2
+          && (claims.get(ans) > 1 || (q.type === TYPE.order && !looksLikeSentence(q, ans)));
         if (!doubtful && isValidAnswer(q, ans)) {
           answers.set(q.id, { q, ans, source: 'ai' });
           return false;

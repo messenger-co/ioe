@@ -19,6 +19,8 @@ export function toExam(slug, game) {
     slug,
     passage: { content: game.Subject?.content ?? '', type: game.Subject?.type ?? 0 },
     totalPoint: game.totalPoint,
+    // some games put one list of words next to the questions, for all of them to share
+    wordBank: (game.ans ?? []).map((a) => a.ans ?? '').filter(Boolean),
     questions: game.question.map((q) => ({
       id: q.id,
       type: q.type,
