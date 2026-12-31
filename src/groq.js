@@ -4,6 +4,18 @@ const SPARE_STT = 'whisper-large-v3-turbo';
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+// Which of Groq's limits was hit, without the account details its message also carries.
+async function limitName(res) {
+  try {
+    const body = await res.text();
+    const model = /model `([^`]+)`/.exec(body)?.[1];
+    const kind = /on ([a-z ]+ per [a-z]+) \(/.exec(body)?.[1];
+    return model && kind ? ` (${model}: ${kind})` : '';
+  } catch {
+    return '';
+  }
+}
+
 function reasoningFor(model, effort = 'medium') {
   if (model.startsWith('openai/gpt-oss')) return { reasoning_effort: effort, include_reasoning: false };
   if (model.startsWith('qwen/')) return { reasoning_effort: 'none' };
@@ -22,6 +34,8 @@ export function createGroq({ keys, chatModel, visionModel, sttModel, onWait = ()
   async function call(path, build, models = [''], budget = patience) {
     const choices = models.flatMap((model) => keys.map((key) => ({ model, key })));
     const deadline = Date.now() + budget;
+    let soonest = Infinity; // the shortest wait asked for since the last one
+    let limit = '';
     for (let turn = 0; ; turn += 1) {
       const { model, key } = choices[turn % choices.length];
       const init = build(model);
@@ -35,11 +49,21 @@ export function createGroq({ keys, chatModel, visionModel, sttModel, onWait = ()
         if (!res.ok) throw new Error(`groq ${res.status}: ${body.slice(0, 200)}`);
         return JSON.parse(body);
       }
+      const asked = Number(res.headers.get('retry-after')) || 10;
+      if (asked < soonest) {
+        soonest = asked;
+        limit = await limitName(res);
+      }
       if ((turn + 1) % choices.length === 0) {
-        const wait = Math.min(Number(res.headers.get('retry-after')) || 10, 60);
-        if (Date.now() + wait * 1000 > deadline) throw new Error('groq rate limit: wait a minute, then press start again');
-        onWait(wait);
+        // No use waiting for a reset that is further away than we are willing to wait.
+        if (Date.now() + soonest * 1000 > deadline) {
+          const message = `groq rate limit${limit}: it resets in about ${Math.ceil(soonest / 60)} min. add another groq key or start again later`;
+          throw Object.assign(new Error(message), { name: 'RateLimited' });
+        }
+        const wait = Math.min(soonest, 60);
+        onWait(wait, limit);
         await pause(wait * 1000);
+        soonest = Infinity;
       }
     }
   }

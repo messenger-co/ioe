@@ -36,6 +36,9 @@ export const GAMES = {
 
 export class Unsupported extends Error {}
 
+// Errors that another try cannot get past.
+const final = (error) => error.name === 'Stopped' || error.name === 'RateLimited';
+
 export const blankLengths = (template) => (String(template).match(/\*+/g) ?? []).map((run) => run.length);
 
 // The gaps of a passage: "(1) ___" or partial words like "(1) envi*********".
@@ -369,7 +372,8 @@ export async function solveExam(exam, { bank, groq }) {
       try {
         const picture = httpsUrl(group[0].desc, 'picture');
         return await groq.chat(buildMessages(passage, group, heard, rejected, picture), { vision: true });
-      } catch {
+      } catch (error) {
+        if (error.name === 'Stopped') throw error;
         return groq.chat(buildMessages(passage, group, heard, rejected));
       }
     };
@@ -388,6 +392,7 @@ export async function solveExam(exam, { bank, groq }) {
         try {
           Object.assign(replies, (await ask(group))?.answers);
         } catch (error) {
+          if (final(error)) throw error;
           failure = error.message;
         }
       }

@@ -38,10 +38,17 @@ const log = (who, message) => {
 
 const keys = () => (config.groqKeys.length ? config.groqKeys : [process.env.GROQ_API_KEY].filter(Boolean));
 
-const groqFromConfig = (who) => {
+const groqFromConfig = (who, stopRequested = () => false) => {
   const { chatModel, visionModel, sttModel } = config;
-  const onWait = (seconds) => log(who, `groq free limit reached, waiting ${seconds}s`);
-  return keys().length ? createGroq({ keys: keys(), chatModel, visionModel, sttModel, onWait }) : null;
+  const onWait = (seconds, limit) => log(who, `groq free limit reached${limit}, waiting ${seconds}s`);
+  // A wait for Groq can be long: Stop must end it.
+  const pause = async (ms) => {
+    for (let waited = 0; waited < ms; waited += 500) {
+      if (stopRequested()) throw Object.assign(new Error('stopped'), { name: 'Stopped' });
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    }
+  };
+  return keys().length ? createGroq({ keys: keys(), chatModel, visionModel, sttModel, onWait, pause }) : null;
 };
 
 function learn(confirmed) {
@@ -140,7 +147,7 @@ async function perform(item, kind) {
         ioe: createIoe(item.account),
         settings: structuredClone(config),
         bank,
-        groq: groqFromConfig(item.username),
+        groq: groqFromConfig(item.username, () => item.stop),
         log: (message) => log(item.username, message),
         stopRequested: () => item.stop,
         learn,
