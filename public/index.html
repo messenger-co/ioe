@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; base-uri 'none'">
+<title>IOE Manager (unofficial)</title>
+<meta name="description" content="Unofficial helper for IOE practice rounds that runs on your own PC.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%232563eb'/%3E%3Cpath d='M8 22l6-12 4 8 2-4 4 8z' fill='white'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <span class="logo" aria-hidden="true">▲</span>
+    <span>IOE Manager</span>
+    <span class="tag" id="unofficial">unofficial</span>
+  </div>
+  <div class="tools">
+    <select id="accountSelect" aria-label="Account" hidden></select>
+    <button type="button" id="langButton" class="ghost" aria-label="Language">VI</button>
+    <button type="button" id="themeButton" class="ghost" aria-label="Theme">◐</button>
+    <button type="button" id="settingsButton" class="ghost" aria-label="Settings">⚙</button>
+  </div>
+</header>
+
+<main id="main"></main>
+
+<dialog id="settingsDialog"></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+<noscript><p>This page needs JavaScript.</p></noscript>
+<script type="module" src="app.js"></script>
+</body>
+</html>

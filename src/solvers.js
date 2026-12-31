@@ -1,0 +1,282 @@
+export const TYPE = { trueFalse: 1, fillBlank: 2, rewrite: 3, matching: 7, choice: 10 };
+const CONTENT = { image: 1, audio: 2 };
+const KIND = { 1: 'true_false', 2: 'fill_blank', 3: 'rewrite', 10: 'choice' };
+
+// Measured on live grade 8 games on 2026-12-31. build = version of the game's code bundle.
+// submit 'bulk' sends everything with finishgame, 'check' also calls AnswerCheck per question.
+// gameId = the id IOE's round list uses for the game.
+export const GAMES = {
+  // round 17: these answer formats were accepted by IOE
+  'chim-hai-tao': { gameId: 63, submit: 'bulk', types: [1, 10], build: '811ad' },
+  'hanh-tinh-tim': { gameId: 61, submit: 'check', types: [3], build: 'c3ef4' },
+  'ghep-cap': { gameId: 59, submit: 'check', types: [7], build: '48906' },
+  'don-rac-bai-bien': { gameId: 51, submit: 'check', types: [1, 2, 10], build: 'e04a2' },
+  // round 18: formats read from each game's code, not submitted yet
+  'tai-tao-san-ho': { gameId: 52, submit: 'check', types: [2, 10], build: '6e9ae' },
+  'chinh-phuc-fansipan': { gameId: 50, submit: 'check', types: [2, 10], build: 'f9fc7', pictures: true },
+  'cuon-giay-bi-an': { gameId: 93, submit: 'bulk', types: [3], build: '458e1', cloze: true },
+};
+
+export class Unsupported extends Error {}
+
+export const blankLengths = (template) => (String(template).match(/\*+/g) ?? []).map((run) => run.length);
+
+// Numbered gaps in a passage: "Many local (1) ___ came".
+export const countGaps = (passage) => (String(passage).match(/_{2,}/g) ?? []).length;
+
+// Given "co***" and "coral", the letters the player types are "ral". null if the word does not fit.
+export function hiddenLetters(template, word) {
+  const match = /([\p{L}'-]*)(\*+)([\p{L}'-]*)/u.exec(String(template));
+  if (!match) return null;
+  const [, before, stars, after] = match;
+  const text = String(word);
+  const fits = text.length === before.length + stars.length + after.length
+    && text.toLowerCase().startsWith(before.toLowerCase())
+    && text.toLowerCase().endsWith(after.toLowerCase());
+  return fits ? text.slice(before.length, before.length + stars.length) : null;
+}
+
+function permutations(list) {
+  if (list.length <= 1) return [list];
+  return list.flatMap((head, i) =>
+    permutations([...list.slice(0, i), ...list.slice(i + 1)]).map((rest) => [head, ...rest]));
+}
+
+// The exam payload lists the missing words and every '*' is one letter. Only a single
+// possible arrangement counts as solved.
+export function fitWordsToBlanks(template, words) {
+  const lengths = blankLengths(template);
+  if (!lengths.length || lengths.length !== words.length || words.length > 7) return null;
+  const hits = new Set(permutations(words)
+    .filter((order) => order.every((word, i) => word.length === lengths[i]))
+    .map((order) => order.join('|')));
+  return hits.size === 1 ? [...hits][0] : null;
+}
+
+export function solveFromPayload(q) {
+  if (q.type === TYPE.matching) {
+    return q.text && q.options.length === 1 && q.options[0] ? `${q.text}|${q.options[0]}` : null;
+  }
+  if (q.type === TYPE.rewrite) return fitWordsToBlanks(q.desc, q.options.filter(Boolean));
+  return null;
+}
+
+export function isValidAnswer(q, answer) {
+  if (typeof answer !== 'string' || !answer) return false;
+  if (q.blanks) {
+    const words = answer.split('|');
+    return words.length === q.blanks && new Set(words).size === words.length
+      && words.every((word) => q.options.includes(word));
+  }
+  switch (q.type) {
+    case TYPE.trueFalse:
+      return answer === 'True' || answer === 'False';
+    case TYPE.choice:
+      return q.options.includes(answer);
+    case TYPE.matching:
+      return answer === solveFromPayload(q);
+    case TYPE.fillBlank: {
+      const lengths = blankLengths(q.text);
+      return lengths.length === 1 && answer.length === lengths[0] && !answer.includes('|');
+    }
+    case TYPE.rewrite: {
+      const lengths = blankLengths(q.desc);
+      const words = answer.split('|');
+      return lengths.length > 0 && words.length === lengths.length
+        && words.every((word, i) => word.length === lengths[i]);
+    }
+    default:
+      return false;
+  }
+}
+
+const tokens = (sentence) => String(sentence)
+  .replace(/[’‘]/g, "'")
+  .split(/\s+/)
+  .map((word) => word.replace(/^[^\p{L}\p{N}*]+|[^\p{L}\p{N}*]+$/gu, ''))
+  .filter(Boolean);
+
+// Finds the word in a transcript that sits where the blank is, using the words around it.
+export function extractFromTranscript(template, transcript) {
+  if (blankLengths(template).length !== 1) return null;
+  const expected = tokens(template);
+  const heard = tokens(transcript);
+  const at = expected.findIndex((word) => word.includes('*'));
+  let best = null;
+  let tie = false;
+  heard.forEach((word, i) => {
+    const letters = hiddenLetters(expected[at], word);
+    if (letters === null) return;
+    const score = expected.filter((other, j) =>
+      j !== at && heard[i + j - at]?.toLowerCase() === other.toLowerCase()).length;
+    if (!best || score > best.score) {
+      best = { letters, score };
+      tie = false;
+    } else if (score === best.score && letters.toLowerCase() !== best.letters.toLowerCase()) {
+      tie = true;
+    }
+  });
+  return best && !tie && best.score >= Math.min(2, expected.length - 1) ? best.letters : null;
+}
+
+export function fromBank(bank, q) {
+  const hit = bank[q.id];
+  return hit && hit.text === q.text && isValidAnswer(q, hit.ans) ? hit.ans : null;
+}
+
+export function toSubmitItem(q, ans) {
+  // The matching game spells it "Point"; the others use "point".
+  if (q.type === TYPE.matching) return { questId: q.id, ans, Point: q.point };
+  if (q.blanks) return { ans, point: q.point, questId: q.id, position: q.position };
+  return { questId: q.id, point: q.point, ans };
+}
+
+const sameAs = (options, text) =>
+  options.find((option) => option.trim().toLowerCase() === text.trim().toLowerCase()) ?? text.trim();
+
+export function normalise(q, raw) {
+  if (typeof raw !== 'string') return '';
+  const text = raw.trim();
+  if (q.blanks) return text.split('|').map((word) => sameAs(q.options, word)).join('|');
+  if (q.type === TYPE.trueFalse) {
+    return /^true$/i.test(text) ? 'True' : /^false$/i.test(text) ? 'False' : text;
+  }
+  if (q.type === TYPE.choice) return sameAs(q.options, text);
+  if (q.type === TYPE.rewrite) return text.split('|').map((word) => word.trim()).join('|');
+  if (q.type === TYPE.fillBlank && text.length !== blankLengths(q.text)[0]) {
+    return hiddenLetters(q.text, text) ?? text;
+  }
+  return text;
+}
+
+const SYSTEM = [
+  'You solve IOE English practice questions for Vietnamese school students.',
+  'Reply with JSON only: {"answers":{"<id>":"<answer>"}}.',
+  'true_false: exactly True or False, judged from the passage.',
+  'choice: copy one option exactly.',
+  'fill_blank: only the characters hidden by the * signs, so the length equals blank_letters.',
+  'If the signs finish a word (co*** is coral), answer only the hidden letters ("ral").',
+  'rewrite: the words for the blanks in second_sentence, in order, joined with |.',
+  'Each * is one letter, so every word must match its count in blank_letters.',
+  'cloze: the passage has numbered gaps. Give one option per gap, in gap order, joined with |.',
+  'Use each option at most once.',
+  'An attached picture shows what the sentence is about.',
+].join('\n');
+
+export function buildMessages(passage, questions, heard, rejected, picture) {
+  const items = questions.map((q) => ({
+    id: String(q.id),
+    kind: q.blanks ? 'cloze' : KIND[q.type],
+    sentence: q.blanks || q.textType === CONTENT.audio ? undefined : q.text,
+    second_sentence: q.type === TYPE.rewrite && !q.blanks ? q.desc : undefined,
+    prompt: q.type === TYPE.choice && !q.descType ? q.desc || undefined : undefined,
+    options: q.type === TYPE.choice || q.blanks ? q.options : undefined,
+    gaps: q.blanks,
+    hint_words: q.type === TYPE.rewrite && !q.blanks ? q.options : undefined,
+    blank_letters: q.blanks ? undefined
+      : q.type === TYPE.fillBlank ? blankLengths(q.text)
+        : q.type === TYPE.rewrite ? blankLengths(q.desc) : undefined,
+    heard: heard.get(q.id),
+    your_rejected_answer: rejected[q.id],
+  }));
+  const text = JSON.stringify({ passage: passage || undefined, questions: items });
+  return [
+    { role: 'system', content: SYSTEM },
+    {
+      role: 'user',
+      content: picture ? [{ type: 'text', text }, { type: 'image_url', image_url: { url: picture } }] : text,
+    },
+  ];
+}
+
+function httpsUrl(link, what) {
+  const url = String(link).trim().replace(/\.MP3$/, '.mp3');
+  if (!url.startsWith('https://')) throw new Unsupported(`${what} is not an https link: ${url.slice(0, 80)}`);
+  return url;
+}
+
+// Returns one { q, ans, source } per question, or throws. Runs before startgame, so a
+// failure never leaves a test half done.
+export async function solveExam(exam, { bank, groq }) {
+  const game = GAMES[exam.slug];
+  if (!game) throw new Unsupported(`game "${exam.slug}" is not mapped yet`);
+  if (exam.passage.type === CONTENT.image) throw new Unsupported('picture passages are not handled');
+  for (const q of exam.questions) {
+    const image = q.textType === CONTENT.image || (q.descType === CONTENT.image && !game.pictures)
+      || q.optionTypes.includes(CONTENT.image);
+    if (!game.types.includes(q.type) || image) {
+      throw new Unsupported(`question ${q.id}: type ${q.type}${image ? ' with images' : ''} is not handled in ${exam.slug}`);
+    }
+  }
+
+  let { questions } = exam;
+  if (game.cloze) {
+    const blanks = countGaps(exam.passage.content);
+    if (questions.length !== 1 || !blanks) throw new Unsupported('this passage layout is not handled');
+    questions = [{ ...questions[0], blanks }];
+  }
+
+  const answers = new Map();
+  const open = [];
+  for (const q of questions) {
+    const banked = fromBank(bank, q);
+    const ans = banked ?? solveFromPayload(q);
+    if (ans) answers.set(q.id, { q, ans, source: banked ? 'bank' : 'payload' });
+    else open.push(q);
+  }
+
+  if (open.length) {
+    if (!groq) throw new Error(`${open.length} question(s) need ai. add your groq key in settings`);
+    const passage = exam.passage.type === CONTENT.audio
+      ? await groq.transcribe(httpsUrl(exam.passage.content, 'audio'))
+      : String(exam.passage.content).replace(/<[^>]+>/g, ' ');
+    const heard = new Map();
+    let pending = [];
+    for (const q of open) {
+      const clip = q.descType === CONTENT.audio ? q.desc : q.textType === CONTENT.audio ? q.text : '';
+      if (clip) {
+        const transcript = await groq.transcribe(httpsUrl(clip, 'audio'));
+        heard.set(q.id, transcript);
+        const word = q.type === TYPE.fillBlank ? extractFromTranscript(q.text, transcript) : null;
+        if (word) {
+          answers.set(q.id, { q, ans: word, source: 'audio' });
+          continue;
+        }
+      }
+      pending.push(q);
+    }
+
+    const rejected = {};
+    const pictured = (q) => q.descType === CONTENT.image;
+    // Text questions go in one request. Each picture question goes alone, to the vision model.
+    const ask = async (group) => {
+      if (!pictured(group[0])) return groq.chat(buildMessages(passage, group, heard, rejected));
+      try {
+        const picture = httpsUrl(group[0].desc, 'picture');
+        return await groq.chat(buildMessages(passage, group, heard, rejected, picture), { vision: true });
+      } catch {
+        return groq.chat(buildMessages(passage, group, heard, rejected));
+      }
+    };
+
+    for (let attempt = 0; attempt < 2 && pending.length; attempt += 1) {
+      const text = pending.filter((q) => !pictured(q));
+      const groups = [...(text.length ? [text] : []), ...pending.filter(pictured).map((q) => [q])];
+      const replies = {};
+      for (const group of groups) Object.assign(replies, (await ask(group))?.answers);
+      pending = pending.filter((q) => {
+        const ans = normalise(q, replies[q.id]);
+        if (isValidAnswer(q, ans)) {
+          answers.set(q.id, { q, ans, source: 'ai' });
+          return false;
+        }
+        rejected[q.id] = String(replies[q.id]);
+        return true;
+      });
+    }
+    if (pending.length) {
+      throw new Error(`no valid answer for question(s) ${pending.map((q) => q.id).join(', ')}. test not started`);
+    }
+  }
+  return questions.map((q) => answers.get(q.id));
+}

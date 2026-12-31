@@ -1,0 +1,4 @@
+# version 1 kept keys, sign-in profiles and answers here
+data/
+node_modules/
+*.log
