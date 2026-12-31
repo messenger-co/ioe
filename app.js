@@ -431,7 +431,7 @@ function progressCard(account) {
   const round = account.progress?.round ?? account.dashboard?.currentRound ?? account.summary?.round;
   const tests = account.progress?.tests
     ?? (account.dashboard?.tests ?? []).filter((test) => !test.optional)
-      .map((test) => ({ n: test.n, state: test.attempts ? 'done' : 'todo', score: test.score }));
+      .map((test) => ({ n: test.n, state: test.status === 2 ? 'done' : test.attempts ? 'failed' : 'todo', score: test.score }));
   return [
     h('div', { class: 'card-head' },
       h('h2', {}, t('progressTitle')),
