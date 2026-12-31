@@ -135,10 +135,63 @@ input[type="text"], input[type="password"], input[type="number"], select {
 .muted { color: var(--muted); }
 .small { font-size: 13px; }
 
-/* sign in */
-.login { max-width: 420px; margin: 24px auto; }
-.login form { display: grid; gap: 12px; margin-top: 16px; }
-.login label { display: grid; gap: 4px; font-weight: 600; }
+/* accounts */
+.search { min-width: 220px; }
+.select-all { margin: 12px 0 4px; }
+.check { display: flex; gap: 8px; align-items: center; font-weight: 600; }
+.empty { padding: 18px 0; text-align: center; }
+.account {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 12px;
+  margin-top: 10px;
+  cursor: pointer;
+}
+.account.tracked { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.account > input { margin-top: 5px; }
+.account-body { flex: 1; min-width: 0; display: grid; gap: 6px; }
+.account-body .actions { margin-top: 4px; }
+.account-top { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.spacer { flex: 1; }
+.bar-row { display: flex; gap: 10px; align-items: center; }
+.bar-row .progress { flex: 1; margin-top: 0; }
+
+/* round progress */
+.tests { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+.test { border: 1px solid var(--line); border-radius: 12px; padding: 12px; display: grid; gap: 4px; }
+.test.done { border-color: var(--good); }
+.test.solving, .test.answering { border-color: var(--warn); }
+.test.failed { border-color: var(--bad); }
+
+.bottom {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 12px 0;
+  background: var(--bg);
+  border-top: 1px solid var(--line);
+}
+.bottom button { flex: 1; }
+
+.fields { display: grid; gap: 12px; }
+textarea {
+  font: 13px/1.5 Consolas, ui-monospace, monospace;
+  background: var(--field);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 9px 12px;
+  resize: vertical;
+}
+fieldset { border: 1px solid var(--line); border-radius: 10px; display: grid; gap: 6px; }
+legend { font-weight: 600; padding: 0 6px; }
+.range { display: grid; grid-template-columns: 1fr 76px 10px 76px; gap: 8px; align-items: center; }
+.range input { width: 100%; padding: 4px 8px; }
 .password-row { display: flex; gap: 8px; }
 .password-row input { flex: 1; min-width: 0; }
 .status-line { display: flex; gap: 10px; align-items: center; min-height: 24px; margin-top: 12px; }
@@ -156,27 +209,6 @@ input[type="text"], input[type="password"], input[type="number"], select {
 .saved { display: grid; gap: 8px; margin-top: 16px; }
 .saved-row { display: flex; gap: 6px; }
 .saved-row .ghost { flex: 1; text-align: left; }
-
-/* dashboard */
-.banner {
-  border-radius: 16px;
-  padding: 16px 18px;
-  margin-bottom: 16px;
-  background: var(--good-soft);
-  color: var(--good);
-  font-size: 22px;
-  font-weight: 800;
-  text-align: center;
-  animation: pop .35s ease-out;
-}
-@keyframes pop { from { transform: scale(.96); opacity: 0; } }
-
-.who { display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
-
-.stats { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(132px, 1fr)); margin-bottom: 16px; }
-.stat { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; box-shadow: var(--shadow); }
-.stat .label { color: var(--muted); font-size: 13px; }
-.stat .value { font-size: 24px; font-weight: 800; }
 
 .progress { height: 10px; border-radius: 99px; background: var(--line); overflow: hidden; margin-top: 10px; }
 .progress > div { height: 100%; width: 0; background: var(--accent); }
@@ -265,10 +297,9 @@ dialog label { display: grid; gap: 4px; font-weight: 600; }
 
 @media (max-width: 560px) {
   h1 { font-size: 20px; }
-  .stat .value { font-size: 20px; }
   .card { padding: 14px; }
+  .search { min-width: 0; width: 100%; }
   th, td { padding: 8px 5px; }
-  td button { padding: 6px 10px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
