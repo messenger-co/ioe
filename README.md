@@ -30,7 +30,7 @@ round. Do not run one account in two places.
 - Live view of the 4 tests of the tracked account, and a system log
 - A test that is not passed is played once more; IOE allows redoing a test until the round is recorded
 - Optional: record the result when the 4 tests are passed and go on to later rounds
-- Seconds per test can be set for each question type; several Groq keys can share the load
+- Seconds per test can be set for each question type; several Groq keys can share the load (Groq counts limits per account, so keys of one account add nothing)
 - Every round with score, time and date, a chart and CSV export
 - English and Vietnamese, light and dark
 

@@ -57,7 +57,7 @@ export function createGroq({ keys, chatModel, visionModel, sttModel, onWait = ()
       if ((turn + 1) % choices.length === 0) {
         // No use waiting for a reset that is further away than we are willing to wait.
         if (Date.now() + soonest * 1000 > deadline) {
-          const message = `groq rate limit${limit}: it resets in about ${Math.ceil(soonest / 60)} min. add another groq key or start again later`;
+          const message = `groq rate limit${limit}: it resets in about ${Math.ceil(soonest / 60)} min, start again then`;
           throw Object.assign(new Error(message), { name: 'RateLimited' });
         }
         const wait = Math.min(soonest, 60);

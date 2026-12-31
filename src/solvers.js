@@ -381,10 +381,10 @@ export async function solveExam(exam, { bank, groq }) {
     let failure = '';
     for (let attempt = 0; attempt < 3 && pending.length; attempt += 1) {
       const text = pending.filter((q) => !pictured(q));
-      // Small batches: shorter replies, and one bad reply does not lose the rest. Sentences
-      // sharing a word list go together, so no word is given out twice.
+      // A whole test in one request: Groq's free plan counts requests per day. Sentences sharing
+      // a word list always go together, so no word is given out twice.
       const groups = [];
-      const size = wordBank ? text.length : 5;
+      const size = wordBank ? text.length : 10;
       for (let i = 0; i < text.length; i += size) groups.push(text.slice(i, i + size));
       groups.push(...pending.filter(pictured).map((q) => [q]));
       const replies = {};
