@@ -9,14 +9,14 @@ const PIECE = '¦';
 // submit 'bulk' sends everything with finishgame, 'check' also calls AnswerCheck per question.
 export const GAMES = {
   // round 17: these answer formats were accepted by IOE
-  'chim-hai-tao': { gameId: 63, apiKey: 'gameioe', submit: 'bulk', types: [1, 10] },
+  'chim-hai-tao': { gameId: 63, apiKey: 'gameioe', submit: 'bulk', types: [1, 2, 10] },
   'hanh-tinh-tim': { gameId: 61, apiKey: 'gameioe', submit: 'check', types: [3] },
   // its pictures are only links: the exam already pairs them with their words
   'ghep-cap': { gameId: 59, apiKey: 'gameioe', submit: 'check', types: [7], anyContent: true },
   'don-rac-bai-bien': { gameId: 51, apiKey: 'gameioe', submit: 'check', types: [1, 2, 10] },
   // rounds 18 and 19: exams load over the api; submit formats read from the game code
-  'tai-tao-san-ho': { gameId: 52, apiKey: 'SAN_HO', submit: 'check', types: [2, 10] },
-  'chinh-phuc-fansipan': { gameId: 50, apiKey: 'gameioe', submit: 'check', types: [2, 10], pictures: true },
+  'tai-tao-san-ho': { gameId: 52, apiKey: 'SAN_HO', submit: 'check', types: [1, 2, 10] },
+  'chinh-phuc-fansipan': { gameId: 50, apiKey: 'gameioe', submit: 'check', types: [1, 2, 10], pictures: true },
   'cuon-giay-bi-an': { gameId: 93, apiKey: 'string', style: 'v3', submit: 'bulk', types: [3], cloze: true },
   'tham-hiem-dai-duong': { gameId: 58, apiKey: 'ioe_game_16', submit: 'bulk', types: [3], cloze: true, capitalPoint: true },
   'bach-tuoc-thu-ngoc': { gameId: 60, apiKey: 'gameioe', submit: 'check', types: [5], capitalPoint: true },

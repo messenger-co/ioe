@@ -19,9 +19,9 @@ function readJson(content) {
 export function createGroq({ keys, chatModel, visionModel, sttModel, onWait = () => {}, patience = 180_000, pause = sleep }) {
   // Free keys allow few requests a minute (10 for audio). A limited key or model hands
   // over to the next one; when all are limited, wait as long as Groq asks.
-  async function call(path, build, models = ['']) {
+  async function call(path, build, models = [''], budget = patience) {
     const choices = models.flatMap((model) => keys.map((key) => ({ model, key })));
-    const deadline = Date.now() + patience;
+    const deadline = Date.now() + budget;
     for (let turn = 0; ; turn += 1) {
       const { model, key } = choices[turn % choices.length];
       const init = build(model);
@@ -44,12 +44,12 @@ export function createGroq({ keys, chatModel, visionModel, sttModel, onWait = ()
     }
   }
 
-  const ask = async (model, messages, extra) => {
+  const ask = async (model, messages, extra, budget) => {
     const out = await call('/chat/completions', () => ({
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ model, messages, temperature: 0, max_completion_tokens: 4096, ...extra }),
-    }));
+    }), [''], budget);
     return readJson(out.choices[0].message.content);
   };
 
@@ -64,10 +64,13 @@ export function createGroq({ keys, chatModel, visionModel, sttModel, onWait = ()
         { ...json, ...reasoningFor(model, 'low') },
         reasoningFor(model, 'low'),
       ];
+      // The free picture model allows very little. The text model can do those
+      // questions from the sentence alone, so do not queue for long.
+      const budget = vision ? Math.min(patience, 25_000) : patience;
       let failure;
       for (const extra of tries) {
         try {
-          return await ask(model, messages, extra);
+          return await ask(model, messages, extra, budget);
         } catch (error) {
           if (!(error instanceof SyntaxError) && !/groq 400/.test(error.message)) throw error;
           failure = error;

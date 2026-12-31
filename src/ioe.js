@@ -7,6 +7,7 @@ const PRACTICE = 'ioe-service/v3/TuLuyen';
 const REPORT = 'ioe-service/v2/report/tuluyen/personal/achievements';
 const GAME = 'ioe-service/v2/game';
 const ROUND_PAGE = 'https://ioe.vn/hoc-sinh/tu-luyen';
+const LOCKED = 3; // schedule status "Chưa mở"
 
 function accept(reply, what) {
   if (reply.code !== 0) throw new Error(`${what} refused: ${reply.message || reply.status}`);
@@ -37,6 +38,7 @@ export function createIoe(account) {
   const signedIn = (auth) => auth;
 
   const readGames = async () => accept(await account.call(`${PRACTICE}/getlistGameAndResultMax`, signedIn), 'round list');
+  const readSchedule = async () => accept(await account.call(`${PRACTICE}/getTuLuyenOpenSchedule`, signedIn), 'schedule');
 
   // Exam calls carry their own token, so signing in again would not help them.
   const examCall = async (name, body) => {
@@ -55,9 +57,15 @@ export function createIoe(account) {
 
   return {
     async round() {
-      const info = (await readGames()).roundInfoRes;
+      const [games, schedule] = await Promise.all([readGames(), readSchedule()]);
+      const info = games.roundInfoRes;
+      const round = info.bilInfo.current_round;
+      // Before a round opens, IOE already counts it as current but still lists the last one's tests.
+      const planned = schedule.find((item) => item.sortOrder === round);
       return {
-        round: info.bilInfo.current_round,
+        round,
+        open: planned?.status !== LOCKED,
+        opens: planned?.startDate ?? null,
         tests: info.lstgames
           .map((game) => ({
             n: game.orderView,
@@ -74,7 +82,7 @@ export function createIoe(account) {
     async dashboard() {
       const [games, schedule, history] = await Promise.all([
         readGames(),
-        account.call(`${PRACTICE}/getTuLuyenOpenSchedule`, signedIn).then((r) => accept(r, 'schedule')),
+        readSchedule(),
         account.call(REPORT, signedIn).then((r) => accept(r, 'history')),
       ]);
       return buildDashboard(games, schedule, history);

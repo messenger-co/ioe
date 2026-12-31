@@ -36,7 +36,9 @@ export function buildDashboard(games, schedule, history) {
     };
   });
 
-  const tests = (roundInfo.lstgames ?? [])
+  // A round that has not opened yet still lists the previous round's tests: show none.
+  const locked = (schedule ?? []).find((round) => round.sortOrder === current)?.status === SCHEDULE_LOCKED;
+  const tests = (locked ? [] : roundInfo.lstgames ?? [])
     .map((game) => ({
       n: game.orderView,
       gameId: game.gameId,

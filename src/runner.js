@@ -63,10 +63,14 @@ export async function submitExam(ioe, ticket, exam, answers, { settings, log, pr
 
 const open = (tests) => tests.filter((test) => test.n <= 4 && !test.attempts);
 
+const notOpenYet = ({ round, opens }) =>
+  `round ${round} is not open yet${opens ? `, it opens on ${new Date(opens).toLocaleDateString('en-GB')}` : ''}`;
+
 // Runs the 4 tests of the current round, then records and repeats if asked to.
 export async function runRounds({ ioe, settings, bank, groq, log, stopRequested, learn, dump, progress }) {
   for (let done = 0; done < settings.roundsPerRun; done += 1) {
     let state = await ioe.round();
+    if (state.open === false) return { message: notOpenYet(state) };
     log(`round ${state.round}`);
     progress.round(state.round, state.tests.filter((test) => test.n <= 4));
 
@@ -114,6 +118,7 @@ export async function runRounds({ ioe, settings, bank, groq, log, stopRequested,
     await ioe.record();
     log(`round ${round} recorded, ${score} points`);
     state = await ioe.round();
+    if (state.open === false) return { message: `round ${round} recorded. ${notOpenYet(state)}` };
     if (state.round === round) return { message: `round ${round} recorded. no next round is open` };
   }
   return { message: 'finished the rounds set for one run' };
