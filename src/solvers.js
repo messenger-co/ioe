@@ -11,7 +11,8 @@ export const GAMES = {
   // round 17: these answer formats were accepted by IOE
   'chim-hai-tao': { gameId: 63, apiKey: 'gameioe', submit: 'bulk', types: [1, 10] },
   'hanh-tinh-tim': { gameId: 61, apiKey: 'gameioe', submit: 'check', types: [3] },
-  'ghep-cap': { gameId: 59, apiKey: 'gameioe', submit: 'check', types: [7] },
+  // its pictures are only links: the exam already pairs them with their words
+  'ghep-cap': { gameId: 59, apiKey: 'gameioe', submit: 'check', types: [7], anyContent: true },
   'don-rac-bai-bien': { gameId: 51, apiKey: 'gameioe', submit: 'check', types: [1, 2, 10] },
   // rounds 18 and 19: exams load over the api; submit formats read from the game code
   'tai-tao-san-ho': { gameId: 52, apiKey: 'SAN_HO', submit: 'check', types: [2, 10] },
@@ -20,6 +21,7 @@ export const GAMES = {
   'tham-hiem-dai-duong': { gameId: 58, apiKey: 'ioe_game_16', submit: 'bulk', types: [3], cloze: true, capitalPoint: true },
   'bach-tuoc-thu-ngoc': { gameId: 60, apiKey: 'gameioe', submit: 'check', types: [5], capitalPoint: true },
   'le-nghinh-ong': { gameId: 98, apiKey: 'string', style: 'v3', submit: 'check', types: [1] },
+  'luyen-nghe-cung-caradoc': { gameId: 62, apiKey: 'gameioe', submit: 'bulk', types: [10] },
 };
 
 export class Unsupported extends Error {}
@@ -254,8 +256,8 @@ export async function solveExam(exam, { bank, groq }) {
   if (!game) throw new Unsupported(`game "${exam.slug}" is not mapped yet`);
   if (exam.passage.type === CONTENT.image) throw new Unsupported('picture passages are not handled');
   for (const q of exam.questions) {
-    const image = q.textType === CONTENT.image || (q.descType === CONTENT.image && !game.pictures)
-      || q.optionTypes.includes(CONTENT.image);
+    const image = !game.anyContent && (q.textType === CONTENT.image || (q.descType === CONTENT.image && !game.pictures)
+      || q.optionTypes.includes(CONTENT.image));
     if (!game.types.includes(q.type) || image) {
       throw new Unsupported(`question ${q.id}: type ${q.type}${image ? ' with images' : ''} is not handled in ${exam.slug}`);
     }

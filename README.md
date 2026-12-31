@@ -56,7 +56,7 @@ Measured on grades 6 and 8, 2026-12-31. IOE can change games at any time.
 |---|---|---|
 | chim-hai-tao | true/false, choice | accepted by IOE |
 | hanh-tinh-tim | sentence rewrite | accepted by IOE |
-| ghep-cap | matching | accepted by IOE |
+| ghep-cap | matching, also with pictures | accepted by IOE (pictures: not sent yet) |
 | don-rac-bai-bien | listening | accepted by IOE |
 | tham-hiem-dai-duong | passage, partial words | accepted by IOE |
 | bach-tuoc-thu-ngoc | sentence order | accepted by IOE |
@@ -64,6 +64,7 @@ Measured on grades 6 and 8, 2026-12-31. IOE can change games at any time.
 | chinh-phuc-fansipan | picture blank | read from game code |
 | cuon-giay-bi-an | passage with word bank | read from game code |
 | le-nghinh-ong | listening true/false | read from game code |
+| luyen-nghe-cung-caradoc | listening passage, choice | read from game code |
 
 The optional speaking test is never run. A game that is not in this table stops the run before
 that test starts and saves the exam under `.ioe-manager\unknown`.
