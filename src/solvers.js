@@ -30,6 +30,8 @@ export const GAMES = {
   'chien-binh-heo-hong': { gameId: 56, apiKey: 'gameioe', submit: 'bulk', types: [2, 3], cloze: true, wordBank: true, capitalPoint: true },
   // listening: the one recording sits on one question, and each question offers its own words
   'nghe-ghep-cap': { gameId: 57, apiKey: 'gameioe', submit: 'bulk', types: [7], sharedClip: true },
+  // a reading passage and its questions, sent together at the end
+  'an-khe-tra-vang': { gameId: 64, apiKey: 'gameioe', submit: 'bulk', types: [10] },
   // a passage with a choice for each numbered gap; the "question" is just the number
   'lau-dai-tren-may': { gameId: 55, apiKey: 'gameioe', submit: 'bulk', types: [10], capitalPoint: true },
 };

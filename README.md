@@ -79,6 +79,7 @@ Measured on grades 6 to 8, 2026-12-31. IOE can change games at any time.
 | chien-binh-heo-hong | passage with word bank | accepted by IOE |
 | chien-binh-heo-hong | sentences sharing a word list | accepted by IOE |
 | lau-dai-tren-may | passage, choice per gap | accepted by IOE |
+| an-khe-tra-vang | reading passage, choice | read from game code |
 | nghe-ghep-cap | listening matching, also with pictures | pictures accepted by IOE |
 
 The optional speaking test is never run. A game that is not in this table stops the run before
