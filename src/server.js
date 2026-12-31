@@ -48,7 +48,8 @@ const groqFromConfig = (who, stopRequested = () => false) => {
       await new Promise((resolve) => setTimeout(resolve, 500));
     }
   };
-  return keys().length ? createGroq({ keys: keys(), chatModel, visionModel, sttModel, onWait, pause }) : null;
+  const onSpare = (model) => log(who, `groq: ${chatModel} is at its limit, ${model} answers instead`);
+  return keys().length ? createGroq({ keys: keys(), chatModel, visionModel, sttModel, onWait, onSpare, pause }) : null;
 };
 
 function learn(confirmed) {

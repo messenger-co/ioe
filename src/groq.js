@@ -1,6 +1,8 @@
 const BASE = 'https://api.groq.com/openai/v1';
 // a second speech model has its own request limit
 const SPARE_STT = 'whisper-large-v3-turbo';
+// a second chat model has its own limits: it answers when the main one is out for a while
+const SPARE_CHAT = 'openai/gpt-oss-20b';
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -28,7 +30,7 @@ function readJson(content) {
   return JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1));
 }
 
-export function createGroq({ keys, chatModel, visionModel, sttModel, onWait = () => {}, patience = 180_000, pause = sleep }) {
+export function createGroq({ keys, chatModel, visionModel, sttModel, onWait = () => {}, onSpare = () => {}, patience = 180_000, pause = sleep }) {
   // Free keys allow few requests a minute (10 for audio). A limited key or model hands
   // over to the next one; when all are limited, wait as long as Groq asks.
   async function call(path, build, models = [''], budget = patience) {
@@ -58,7 +60,7 @@ export function createGroq({ keys, chatModel, visionModel, sttModel, onWait = ()
         // No use waiting for a reset that is further away than we are willing to wait.
         if (Date.now() + soonest * 1000 > deadline) {
           const message = `groq rate limit${limit}: it resets in about ${Math.ceil(soonest / 60)} min, start again then`;
-          throw Object.assign(new Error(message), { name: 'RateLimited' });
+          throw Object.assign(new Error(message), { name: 'RateLimited', seconds: soonest });
         }
         const wait = Math.min(soonest, 60);
         onWait(wait, limit);
@@ -77,30 +79,53 @@ export function createGroq({ keys, chatModel, visionModel, sttModel, onWait = ()
     return readJson(out.choices[0].message.content);
   };
 
+  // Groq's json mode sometimes rejects the model's own output. Then think less, and
+  // finally drop json mode and take the object out of the text.
+  const answer = async (model, messages, budget) => {
+    const json = { response_format: { type: 'json_object' } };
+    const tries = [
+      { ...json, ...reasoningFor(model) },
+      { ...json, ...reasoningFor(model, 'low') },
+      reasoningFor(model, 'low'),
+    ];
+    let failure;
+    for (const extra of tries) {
+      try {
+        return await ask(model, messages, extra, budget);
+      } catch (error) {
+        if (!(error instanceof SyntaxError) && !/groq 400/.test(error.message)) throw error;
+        failure = error;
+      }
+    }
+    throw failure;
+  };
+
+  let spared = false; // said once
+
   return {
-    // Groq's json mode sometimes rejects the model's own output. Then think less, and
-    // finally drop json mode and take the object out of the text.
     async chat(messages, { vision = false } = {}) {
-      const model = vision ? visionModel : chatModel;
-      const json = { response_format: { type: 'json_object' } };
-      const tries = [
-        { ...json, ...reasoningFor(model) },
-        { ...json, ...reasoningFor(model, 'low') },
-        reasoningFor(model, 'low'),
-      ];
       // The free picture model allows very little. The text model can do those
       // questions from the sentence alone, so do not queue for long.
-      const budget = vision ? Math.min(patience, 25_000) : patience;
-      let failure;
-      for (const extra of tries) {
+      if (vision) return answer(visionModel, messages, Math.min(patience, 25_000));
+      if (chatModel === SPARE_CHAT) return answer(chatModel, messages, patience);
+      try {
+        // a short wait is worth it for the better model
+        return await answer(chatModel, messages, Math.min(patience, 20_000));
+      } catch (limit) {
+        if (limit.name !== 'RateLimited') throw limit;
+        if (!spared) {
+          spared = true;
+          onSpare(SPARE_CHAT);
+        }
         try {
-          return await ask(model, messages, extra, budget);
+          return await answer(SPARE_CHAT, messages, patience);
         } catch (error) {
-          if (!(error instanceof SyntaxError) && !/groq 400/.test(error.message)) throw error;
-          failure = error;
+          // Stop, and a reply that cannot be read, are reported as they are. Otherwise report
+          // whichever limit resets first, or the main one if the spare is not to be had.
+          if (error.name === 'Stopped' || error instanceof SyntaxError || /groq 400/.test(error.message)) throw error;
+          throw error.seconds < limit.seconds ? error : limit;
         }
       }
-      throw failure;
     },
 
     async transcribe(url) {

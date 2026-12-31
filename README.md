@@ -50,6 +50,9 @@ idle standby cannot cut a test in half. Closing the lid or pressing the power bu
 3. Groq: Whisper for audio, a picture model for picture blanks, a text model for the rest.
    Letter counts and options are checked before anything is sent.
 
+When the text model is at its Groq limit for more than 20 seconds, `openai/gpt-oss-20b` answers
+instead and the log says so. It is a smaller model and can miss more.
+
 A test is only started once every question has a valid answer.
 
 ## Games
@@ -76,7 +79,7 @@ Measured on grades 6 to 8, 2026-12-31. IOE can change games at any time.
 | chien-binh-heo-hong | passage with word bank | accepted by IOE |
 | chien-binh-heo-hong | sentences sharing a word list | accepted by IOE |
 | lau-dai-tren-may | passage, choice per gap | accepted by IOE |
-| nghe-ghep-cap | listening matching, also with pictures | read from game code |
+| nghe-ghep-cap | listening matching, also with pictures | pictures accepted by IOE |
 
 The optional speaking test is never run. A game that is not in this table stops the run before
 that test starts and saves the exam under `.ioe-manager\unknown`.
