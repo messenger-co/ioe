@@ -53,7 +53,8 @@ export async function submitExam(ioe, ticket, exam, answers, { settings, log, pr
     end = await finish();
   }
   if (!end.ok) throw new Error(`finishgame failed: ${end.message}. the test was started but NOT submitted`);
-  const total = end.total ?? exam.totalPoint;
+  // The full marks come from the questions: finishgame's "totalPoint" is the points earned.
+  const total = answers.reduce((sum, { q }) => sum + q.point, 0);
   // Without a pass flag, any points count.
   const passed = end.isPass === null ? end.point > 0 : end.isPass === 1;
   log(`submitted: ${end.point}/${total} ${passed ? 'pass' : 'not passed'}`);
