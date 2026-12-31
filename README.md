@@ -50,7 +50,7 @@ A test is only started once every question has a valid answer.
 
 ## Games
 
-Measured on grades 6 and 8, 2026-12-31. IOE can change games at any time.
+Measured on grades 6 to 8, 2026-12-31. IOE can change games at any time.
 
 | game | questions | status |
 |---|---|---|
@@ -64,7 +64,10 @@ Measured on grades 6 and 8, 2026-12-31. IOE can change games at any time.
 | chinh-phuc-fansipan | picture blank | read from game code |
 | cuon-giay-bi-an | passage with word bank | read from game code |
 | le-nghinh-ong | listening true/false | read from game code |
-| luyen-nghe-cung-caradoc | listening passage, choice | read from game code |
+| luyen-nghe-cung-caradoc | listening passage, choice | accepted by IOE |
+| thanh-pho-xanh | listening choice | read from game code |
+| chien-binh-heo-hong | passage with word bank | read from game code |
+| lau-dai-tren-may | passage, choice per gap | read from game code |
 
 The optional speaking test is never run. A game that is not in this table stops the run before
 that test starts and saves the exam under `.ioe-manager\unknown`.

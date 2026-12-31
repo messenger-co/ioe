@@ -22,6 +22,10 @@ export const GAMES = {
   'bach-tuoc-thu-ngoc': { gameId: 60, apiKey: 'gameioe', submit: 'check', types: [5], capitalPoint: true },
   'le-nghinh-ong': { gameId: 98, apiKey: 'string', style: 'v3', submit: 'check', types: [1] },
   'luyen-nghe-cung-caradoc': { gameId: 62, apiKey: 'gameioe', submit: 'bulk', types: [10] },
+  'thanh-pho-xanh': { gameId: 89, apiKey: 'string', style: 'v3', submit: 'check', types: [10] },
+  'chien-binh-heo-hong': { gameId: 56, apiKey: 'gameioe', submit: 'bulk', types: [3], cloze: true, capitalPoint: true },
+  // a passage with a choice for each numbered gap; the "question" is just the number
+  'lau-dai-tren-may': { gameId: 55, apiKey: 'gameioe', submit: 'bulk', types: [10], capitalPoint: true },
 };
 
 export class Unsupported extends Error {}
@@ -88,6 +92,19 @@ export function fitWordsToBlanks(template, words) {
     .filter((order) => order.every((word, i) => word.length === lengths[i]))
     .map((order) => order.join('|')));
   return hits.size === 1 ? [...hits][0] : null;
+}
+
+// A sentence usually starts on its only capitalised fragment and ends on its only
+// fragment with a full stop or question mark. Used to ask again, never to refuse.
+export function looksLikeSentence(q, answer) {
+  const parts = answer.split(PIECE);
+  const only = (pattern) => {
+    const hits = q.options.filter((piece) => pattern.test(piece));
+    return hits.length === 1 ? hits[0] : null;
+  };
+  const first = only(/^\s*\p{Lu}/u);
+  const last = only(/[.?!]["'”’]?\s*$/);
+  return (!first || parts[0] === first) && (!last || parts.at(-1) === last);
 }
 
 export function solveFromPayload(q) {
@@ -202,6 +219,7 @@ const SYSTEM = [
   'Reply with JSON only: {"answers":{"<id>":"<answer>"}}.',
   'true_false: exactly True or False, judged from the passage.',
   'choice: copy one option exactly.',
+  'If a sentence is only a number such as "3.", choose the option that fills gap (3) of the passage.',
   'fill_blank: only the characters hidden by the * signs, so the length equals blank_letters.',
   'If the signs finish a word (co*** is coral), answer only the hidden letters ("ral").',
   'rewrite: the words for the blanks in second_sentence, in order, joined with |.',
@@ -332,7 +350,8 @@ export async function solveExam(exam, { bank, groq }) {
       }
       pending = pending.filter((q) => {
         const ans = normalise(q, replies[q.id]);
-        if (isValidAnswer(q, ans)) {
+        const doubtful = q.type === TYPE.order && attempt < 2 && !looksLikeSentence(q, ans);
+        if (!doubtful && isValidAnswer(q, ans)) {
           answers.set(q.id, { q, ans, source: 'ai' });
           return false;
         }
