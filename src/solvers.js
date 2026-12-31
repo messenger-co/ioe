@@ -28,6 +28,8 @@ export const GAMES = {
   'thanh-pho-xanh': { gameId: 89, apiKey: 'string', style: 'v3', submit: 'check', types: [10] },
   // either one passage (type 3) or ten sentences sharing a word list (type 2)
   'chien-binh-heo-hong': { gameId: 56, apiKey: 'gameioe', submit: 'bulk', types: [2, 3], cloze: true, wordBank: true, capitalPoint: true },
+  // listening: the one recording sits on one question, and each question offers its own words
+  'nghe-ghep-cap': { gameId: 57, apiKey: 'gameioe', submit: 'bulk', types: [7], sharedClip: true },
   // a passage with a choice for each numbered gap; the "question" is just the number
   'lau-dai-tren-may': { gameId: 55, apiKey: 'gameioe', submit: 'bulk', types: [10], capitalPoint: true },
 };
@@ -148,7 +150,7 @@ export function isValidAnswer(q, answer) {
     case TYPE.choice:
       return q.options.includes(answer);
     case TYPE.matching:
-      return answer === solveFromPayload(q);
+      return Boolean(q.text) && q.options.some((option) => option && answer === `${q.text}|${option}`);
     case TYPE.order: {
       const sorted = (list) => JSON.stringify([...list].sort());
       return sorted(answer.split(PIECE)) === sorted(q.options);
@@ -226,6 +228,7 @@ export function normalise(q, raw) {
     return /^true$/i.test(text) ? 'True' : /^false$/i.test(text) ? 'False' : text;
   }
   if (q.type === TYPE.choice) return sameAs(q.options, text);
+  if (q.type === TYPE.matching) return `${q.text}|${sameAs(q.options, text.slice(text.lastIndexOf('|') + 1))}`;
   if (q.type === TYPE.order) return orderFragments(q.options, text) ?? text;
   if (q.type === TYPE.rewrite) return text.split('|').map((word) => word.trim()).join('|');
   if (q.type === TYPE.fillBlank && text.length !== blankLengths(q.text)[0]) {
@@ -257,11 +260,11 @@ const SYSTEM = [
 export function buildMessages(passage, questions, heard, rejected, picture) {
   const items = questions.map((q) => ({
     id: String(q.id),
-    kind: q.blanks ? 'cloze' : q.shared ? 'word_bank' : KIND[q.type],
+    kind: q.blanks ? 'cloze' : q.shared ? 'word_bank' : q.type === TYPE.matching ? 'choice' : KIND[q.type],
     sentence: q.blanks || q.type === TYPE.order || q.textType === CONTENT.audio ? undefined : q.text,
     second_sentence: q.type === TYPE.rewrite && !q.blanks ? q.desc : undefined,
     prompt: q.type === TYPE.choice && !q.descType ? q.desc || undefined : undefined,
-    options: q.type === TYPE.choice || q.blanks || q.shared ? q.options : undefined,
+    options: q.type === TYPE.choice || q.type === TYPE.matching || q.blanks || q.shared ? q.options : undefined,
     fragments: q.type === TYPE.order ? q.options.map((piece) => piece.trim()) : undefined,
     gaps: q.blanks,
     hint_words: q.type === TYPE.rewrite && !q.blanks ? q.options : undefined,
@@ -330,13 +333,19 @@ export async function solveExam(exam, { bank, groq }) {
 
   if (open.length) {
     if (!groq) throw new Error(`${open.length} question(s) need ai. add your groq key in settings`);
+    const clipOf = (q) => (q.descType === CONTENT.audio ? q.desc : q.textType === CONTENT.audio ? q.text : '');
+    // Some listening games hang the one recording on a single question; it is for all of them.
+    const common = game.sharedClip ? questions.map(clipOf).find(Boolean) : '';
     const passage = exam.passage.type === CONTENT.audio
       ? await groq.transcribe(httpsUrl(exam.passage.content, 'audio'))
-      : plain(questions[0].passage ?? exam.passage.content);
+      : [
+        plain(questions[0].passage ?? exam.passage.content),
+        common ? `Recording: ${await groq.transcribe(httpsUrl(common, 'audio'))}` : '',
+      ].filter(Boolean).join('\n');
     const heard = new Map();
     let pending = [];
     for (const q of open) {
-      const clip = q.descType === CONTENT.audio ? q.desc : q.textType === CONTENT.audio ? q.text : '';
+      const clip = common ? '' : clipOf(q);
       if (clip) {
         const transcript = await groq.transcribe(httpsUrl(clip, 'audio'));
         heard.set(q.id, transcript);
