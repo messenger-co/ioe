@@ -18,6 +18,7 @@ export const GAMES = {
   'tai-tao-san-ho': { gameId: 52, apiKey: 'SAN_HO', submit: 'check', types: [1, 2, 10] },
   'chinh-phuc-fansipan': { gameId: 50, apiKey: 'gameioe', submit: 'check', types: [1, 2, 10], pictures: true },
   'cuon-giay-bi-an': { gameId: 93, apiKey: 'string', style: 'v3', submit: 'bulk', types: [3], cloze: true },
+  'thuy-thu': { gameId: 91, apiKey: 'string', style: 'v3', submit: 'bulk', types: [3], cloze: true },
   'tham-hiem-dai-duong': { gameId: 58, apiKey: 'ioe_game_16', submit: 'bulk', types: [3], cloze: true, capitalPoint: true },
   'bach-tuoc-thu-ngoc': { gameId: 60, apiKey: 'gameioe', submit: 'check', types: [5], capitalPoint: true },
   'le-nghinh-ong': { gameId: 98, apiKey: 'string', style: 'v3', submit: 'check', types: [1] },
@@ -50,6 +51,20 @@ export function hiddenLetters(template, word) {
     && text.toLowerCase().startsWith(before.toLowerCase())
     && text.toLowerCase().endsWith(after.toLowerCase());
   return fits ? text.slice(before.length, before.length + stars.length) : null;
+}
+
+// The model sometimes adds one side of the shown letters: "ffering" for "o******g".
+function withoutShown(template, text) {
+  const [, before, stars, after] = /([\p{L}'-]*)(\*+)([\p{L}'-]*)/u.exec(String(template)) ?? [];
+  if (!stars) return null;
+  const low = text.toLowerCase();
+  if (after && text.length === stars.length + after.length && low.endsWith(after.toLowerCase())) {
+    return text.slice(0, stars.length);
+  }
+  if (before && text.length === before.length + stars.length && low.startsWith(before.toLowerCase())) {
+    return text.slice(before.length);
+  }
+  return null;
 }
 
 const squash = (text) => String(text).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
@@ -209,7 +224,7 @@ export function normalise(q, raw) {
   if (q.type === TYPE.order) return orderFragments(q.options, text) ?? text;
   if (q.type === TYPE.rewrite) return text.split('|').map((word) => word.trim()).join('|');
   if (q.type === TYPE.fillBlank && text.length !== blankLengths(q.text)[0]) {
-    return hiddenLetters(q.text, text) ?? text;
+    return hiddenLetters(q.text, text) ?? withoutShown(q.text, text) ?? text;
   }
   return text;
 }
@@ -222,6 +237,7 @@ const SYSTEM = [
   'If a sentence is only a number such as "3.", choose the option that fills gap (3) of the passage.',
   'fill_blank: only the characters hidden by the * signs, so the length equals blank_letters.',
   'If the signs finish a word (co*** is coral), answer only the hidden letters ("ral").',
+  'Never repeat a letter that is already shown ("o******g" is offering, so answer "fferin").',
   'rewrite: the words for the blanks in second_sentence, in order, joined with |.',
   'Each * is one letter, so every word must match its count in blank_letters.',
   'order: arrange the fragments into one correct English sentence and answer with that sentence,',

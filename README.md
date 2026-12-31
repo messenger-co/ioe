@@ -55,7 +55,7 @@ Measured on grades 6 to 8, 2026-12-31. IOE can change games at any time.
 | game | questions | status |
 |---|---|---|
 | chim-hai-tao | true/false, choice | accepted by IOE |
-| chinh-phuc-fansipan (listening) | listening true/false | read from game code |
+| chinh-phuc-fansipan (listening) | listening true/false | accepted by IOE |
 | hanh-tinh-tim | sentence rewrite | accepted by IOE |
 | ghep-cap | matching, also with pictures | accepted by IOE |
 | don-rac-bai-bien | listening | accepted by IOE |
@@ -64,6 +64,7 @@ Measured on grades 6 to 8, 2026-12-31. IOE can change games at any time.
 | tai-tao-san-ho | listening choice | read from game code |
 | chinh-phuc-fansipan | picture blank | read from game code |
 | cuon-giay-bi-an | passage with word bank | read from game code |
+| thuy-thu | passage with word bank | read from game code |
 | le-nghinh-ong | listening true/false | read from game code |
 | luyen-nghe-cung-caradoc | listening passage, choice | accepted by IOE |
 | thanh-pho-xanh | listening choice | accepted by IOE |

@@ -79,6 +79,7 @@ export async function runRounds({ ioe, settings, bank, groq, log, stopRequested,
       progress.test(test.n, { state: 'solving' });
       try {
         const { exam, ticket } = await ioe.openExam(test, state.round);
+        log(`test ${test.n}: ${exam.slug}`);
         let answers;
         try {
           answers = await solveExam(exam, { bank, groq });
