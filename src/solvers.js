@@ -22,6 +22,8 @@ export const GAMES = {
   'tham-hiem-dai-duong': { gameId: 58, apiKey: 'ioe_game_16', submit: 'bulk', types: [3], cloze: true, capitalPoint: true },
   'bach-tuoc-thu-ngoc': { gameId: 60, apiKey: 'gameioe', submit: 'check', types: [5], capitalPoint: true },
   'le-nghinh-ong': { gameId: 98, apiKey: 'string', style: 'v3', submit: 'check', types: [1] },
+  // its two buttons send true and false themselves, not the words
+  'ltv': { gameId: 92, apiKey: 'string', style: 'v3', submit: 'check', types: [1], boolean: true },
   'luyen-nghe-cung-caradoc': { gameId: 62, apiKey: 'gameioe', submit: 'bulk', types: [10] },
   'thanh-pho-xanh': { gameId: 89, apiKey: 'string', style: 'v3', submit: 'check', types: [10] },
   // either one passage (type 3) or ten sentences sharing a word list (type 2)
@@ -208,7 +210,7 @@ export function toSubmitItem(q, ans) {
   }
   if (q.type === TYPE.matching || q.capitalPoint) return { questId: q.id, ans, Point: q.point };
   // the newer engine also says where the question is
-  if (q.positioned) return { ans, point: q.point, questId: q.id, position: q.position };
+  if (q.positioned) return { ans: q.boolean ? ans === 'True' : ans, point: q.point, questId: q.id, position: q.position };
   return { questId: q.id, point: q.point, ans };
 }
 
@@ -302,7 +304,7 @@ export async function solveExam(exam, { bank, groq }) {
     }
   }
 
-  let questions = exam.questions.map((q) => ({ ...q, capitalPoint: game.capitalPoint, positioned: game.style === 'v3' }));
+  let questions = exam.questions.map((q) => ({ ...q, capitalPoint: game.capitalPoint, positioned: game.style === 'v3', boolean: game.boolean }));
   const wordBank = game.wordBank && exam.questions.every((q) => q.type === TYPE.fillBlank);
   if (wordBank) {
     if (!exam.wordBank?.length) throw new Unsupported('the word list for these sentences is missing');
