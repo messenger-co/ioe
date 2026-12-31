@@ -3,7 +3,7 @@
 A local app for IOE `tự luyện` rounds: sign in with your IOE account, see every round with its
 score and time, and auto-run the 4 tests of your current round.
 
-**Demo with made-up data:** https://messenger-co.github.io/ioe/
+**Download page:** https://messenger-co.github.io/ioe/
 
 It is not made or approved by IOE. Automating tests may break IOE's rules and can get an account
 locked or results voided.

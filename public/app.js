@@ -1,7 +1,5 @@
-import { demoState } from './demo-data.js';
-
-// Anywhere but this PC (the GitHub Pages copy) shows made-up data and takes no sign-ins.
-const DEMO = !['127.0.0.1', 'localhost'].includes(location.hostname);
+// The copy on GitHub Pages is only a download page: signing in happens in the app on your PC.
+const HOSTED = !['127.0.0.1', 'localhost'].includes(location.hostname);
 const REPO = 'https://github.com/messenger-co/ioe';
 
 const TEXT = {
@@ -95,14 +93,13 @@ const TEXT = {
     saved: 'Saved.',
     keyWorks: 'The key and both models work.',
     offline: 'The manager is not running. Start it again with start.bat.',
-    demoTitle: 'This is a demo with made-up data',
-    demoText: 'The real app runs on your own PC, so your IOE password never passes through anyone’s server.',
-    demoStep1: 'Install Node.js 22 or newer from nodejs.org.',
-    demoStep2: 'Download the app and unzip it.',
-    demoStep3: 'Double-click start.bat. A page opens; sign in there.',
+    getTitle: 'Get the app',
+    getText: 'The app runs on your own PC, so your IOE password never passes through anyone’s server.',
+    step1: 'Install Node.js 22 or newer from nodejs.org.',
+    step2: 'Download the app and unzip it.',
+    step3: 'Double-click start.bat. A page opens; sign in there.',
     download: 'Download the app',
     source: 'Source code',
-    demoOnly: 'Demo only. Download the app to use your account.',
     accounts: 'Accounts',
     account: 'Account',
     testsDone: 'Tests done',
@@ -209,14 +206,13 @@ const TEXT = {
     saved: 'Đã lưu.',
     keyWorks: 'Khoá và hai model đều hoạt động.',
     offline: 'Ứng dụng chưa chạy. Mở lại bằng start.bat.',
-    demoTitle: 'Đây là bản dùng thử với số liệu giả',
-    demoText: 'Ứng dụng thật chạy trên máy của bạn, nên mật khẩu IOE không đi qua máy chủ của ai cả.',
-    demoStep1: 'Cài Node.js 22 trở lên từ nodejs.org.',
-    demoStep2: 'Tải ứng dụng về và giải nén.',
-    demoStep3: 'Nhấp đúp start.bat. Trang web mở ra, đăng nhập ở đó.',
+    getTitle: 'Tải ứng dụng',
+    getText: 'Ứng dụng chạy trên máy của bạn, nên mật khẩu IOE không đi qua máy chủ của ai cả.',
+    step1: 'Cài Node.js 22 trở lên từ nodejs.org.',
+    step2: 'Tải ứng dụng về và giải nén.',
+    step3: 'Nhấp đúp start.bat. Trang web mở ra, đăng nhập ở đó.',
     download: 'Tải ứng dụng',
     source: 'Mã nguồn',
-    demoOnly: 'Bản dùng thử. Hãy tải ứng dụng để dùng tài khoản của bạn.',
     accounts: 'Tài khoản',
     account: 'Tài khoản',
     testsDone: 'Bài đã làm',
@@ -317,10 +313,6 @@ function toast(message) {
 }
 
 async function post(path, body = {}) {
-  if (DEMO) {
-    toast(t('demoOnly'));
-    return false;
-  }
   try {
     const res = await fetch(path, {
       method: 'POST',
@@ -472,7 +464,7 @@ function currentRoundCard(item) {
     min: 1,
     max: 35,
     value: settings.maxRounds,
-    disabled: DEMO || busy,
+    disabled: busy,
     onchange: (event) => post('/api/settings', { maxRounds: event.target.value }),
   });
 
@@ -485,7 +477,7 @@ function currentRoundCard(item) {
       h('label', {}, h('input', {
         type: 'checkbox',
         checked: settings.autoRecord,
-        disabled: DEMO || busy,
+        disabled: busy,
         onchange: (event) => post('/api/settings', { autoRecord: event.target.checked }),
       }), ' ', t('keepGoing')),
       settings.autoRecord ? h('label', {}, t('maxRounds'), rounds) : null),
@@ -606,11 +598,11 @@ function roundsCard(rounds) {
   ];
 }
 
-function demoCard() {
-  return h('section', { class: 'card demo' },
-    h('h2', {}, t('demoTitle')),
-    h('p', {}, t('demoText')),
-    h('ol', {}, h('li', {}, t('demoStep1')), h('li', {}, t('demoStep2')), h('li', {}, t('demoStep3'))),
+function downloadCard() {
+  return h('section', { class: 'card download' },
+    h('h2', {}, t('getTitle')),
+    h('p', {}, t('getText')),
+    h('ol', {}, h('li', {}, t('step1')), h('li', {}, t('step2')), h('li', {}, t('step3'))),
     h('div', { class: 'actions' },
       h('a', { class: 'button-link', href: `${REPO}/archive/refs/heads/main.zip` }, t('download')),
       h('a', { href: REPO }, t('source'))));
@@ -630,7 +622,7 @@ function buildDashboardView() {
   };
   const logBox = h('pre', {});
   const log = h('details', { class: 'card' }, h('summary', {}, t('log')), logBox);
-  $('main').replaceChildren(...[DEMO ? demoCard() : null, ...Object.values(parts), log].filter(Boolean));
+  $('main').replaceChildren(...Object.values(parts), log);
 
   return () => {
     const item = currentAccount();
@@ -645,7 +637,7 @@ function buildDashboardView() {
       h('div', {},
         h('h1', {}, profile.name || item.username),
         h('p', { class: 'muted' }, [profile.className, profile.school].filter(Boolean).join(' · '))),
-      DEMO ? null : h('button', { type: 'button', class: 'ghost', onclick: () => { addingAccount = true; render(); } }, t('addAccount'))));
+      h('button', { type: 'button', class: 'ghost', onclick: () => { addingAccount = true; render(); } }, t('addAccount'))));
 
     parts.accounts.hidden = listed().length < 2;
     patch(parts.accounts, [listed().map((entry) => [entry.username, entry.name, entry.phase, entry.dashboard?.currentRound, entry.dashboard?.tests])],
@@ -703,7 +695,7 @@ function drawChrome() {
   document.documentElement.lang = lang;
   $('unofficial').textContent = t('unofficial');
   $('langButton').textContent = lang === 'vi' ? 'EN' : 'VI';
-  $('settingsButton').hidden = DEMO;
+  $('settingsButton').hidden = HOSTED;
   const signedIn = state?.accounts.filter((entry) => entry.dashboard) ?? [];
   const picker = $('accountSelect');
   picker.hidden = signedIn.length < 2;
@@ -713,6 +705,11 @@ function drawChrome() {
 }
 
 function render() {
+  if (HOSTED) {
+    drawChrome();
+    $('main').replaceChildren(downloadCard());
+    return;
+  }
   if (!state) return;
   const waiting = account(pending);
   if (waiting?.phase === 'signed-in' && waiting.dashboard) {
@@ -732,11 +729,6 @@ function render() {
 }
 
 async function poll() {
-  if (DEMO) {
-    state = demoState;
-    render();
-    return;
-  }
   try {
     const res = await fetch('/api/state');
     if (!res.ok) throw new Error(String(res.status));
@@ -812,5 +804,9 @@ $('accountSelect').addEventListener('change', (event) => {
   render();
 });
 
-poll();
-if (!DEMO) setInterval(poll, 1500);
+if (HOSTED) {
+  render();
+} else {
+  poll();
+  setInterval(poll, 1500);
+}

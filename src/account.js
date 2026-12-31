@@ -49,7 +49,8 @@ export class Account {
     this.page = await this.openBrowser(this.profileDir);
     // The token is read from the site's own requests to its api.
     await this.page.watchRequests((url, postData) => {
-      if (!postData || !url.startsWith('https://api-edu.go.vn/')) return;
+      // The game pages carry their own token, which the dashboard calls must not use.
+      if (!postData || !url.startsWith('https://api-edu.go.vn/') || url.includes('/v2/game/')) return;
       try {
         const body = JSON.parse(postData);
         if (body.token && body.serviceCode) this.#auth = body;
