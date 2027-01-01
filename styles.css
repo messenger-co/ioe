@@ -305,3 +305,7 @@ dialog label { display: grid; gap: 4px; font-weight: 600; }
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; }
 }
+
+.help { align-self: center; text-decoration: none; font-weight: 600; }
+details.advanced { display: grid; gap: 12px; }
+details.advanced > :not(summary) { margin-top: 12px; }
