@@ -20,7 +20,7 @@ const setLang = (lang) => {
   button.textContent = lang === 'vi' ? 'EN' : 'VI';
 };
 
-setLang(stored('lang') || (navigator.language?.startsWith('vi') ? 'vi' : 'en'));
+setLang(stored('lang') || 'vi'); // the audience is Vietnamese, whatever the browser says
 button.addEventListener('click', () => {
   setLang(root.lang === 'vi' ? 'en' : 'vi');
   store('lang', root.lang);

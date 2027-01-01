@@ -252,7 +252,7 @@ const store = (key, value) => {
   }
 };
 
-let lang = stored('lang') || (navigator.language?.startsWith('vi') ? 'vi' : 'en');
+let lang = stored('lang') || 'vi'; // the audience is Vietnamese, whatever the browser says
 const t = (key, ...args) => {
   const value = TEXT[lang][key] ?? TEXT.en[key] ?? key;
   return typeof value === 'function' ? value(...args) : value;
