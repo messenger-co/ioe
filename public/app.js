@@ -1,6 +1,6 @@
-// The copy on GitHub Pages is only a download page: signing in happens in the app on your PC.
+// The copy on GitHub Pages only shows the how-to: signing in happens in the app on your PC.
 const HOSTED = !['127.0.0.1', 'localhost'].includes(location.hostname);
-const REPO = 'https://github.com/messenger-co/ioe';
+const GUIDE = 'https://messenger-co.github.io/ioe/guide.html';
 const TIMING_TYPES = ['1', '2', '3', '5', '7', '10', 'other'];
 const FILTERS = {
   all: () => true,
@@ -24,7 +24,7 @@ const TEXT = {
     filter_errors: 'Errors',
     filter_stopped: 'Stopped',
     selectAll: 'Select all',
-    empty: 'No accounts yet. Press “+ Add” to sign one in.',
+    empty: 'No accounts yet. Press “+ Add” and type your IOE username and password.',
     add: '+ Add',
     start: '▶ Start',
     stop: '■ Stop',
@@ -43,7 +43,7 @@ const TEXT = {
     phase_done: 'done',
     phase_stopped: 'stopped',
     phase_error: 'error',
-    step_browser: 'Opening the hidden browser…',
+    step_browser: 'Getting ready…',
     step_ioe: 'Connecting to IOE…',
     step_typing: 'Signing in…',
     step_waiting: 'Waiting for IOE…',
@@ -53,7 +53,7 @@ const TEXT = {
     tracking: (who, n) => `Tracking: ${who} · round ${n ?? '?'}`,
     test: (n) => `Test ${n}/4`,
     t_todo: 'waiting',
-    t_solving: 'finding answers',
+    t_solving: 'thinking…',
     t_answering: (a, b) => `answering ${a}/${b}`,
     t_done: (s) => `done (${s ?? '?'})`,
     t_failed: 'failed',
@@ -73,7 +73,7 @@ const TEXT = {
     state_open: 'open',
     state_locked: 'locked',
     export: 'Export CSV',
-    log: 'System log',
+    log: 'Details (if something goes wrong)',
     signedIn: 'SIGNED IN! ✅',
     addTitle: 'Add accounts',
     single: 'One account',
@@ -88,7 +88,7 @@ const TEXT = {
     badLine: (n) => `Line ${n} is not username|password.`,
     nothing: 'Enter a username and password.',
     settings: 'Settings',
-    groqKeys: 'Groq API keys (one per line, more keys = fewer rate limits)',
+    groqKeys: 'Your free Groq key',
     keysSaved: (n) => (n ? `${n} saved. Type to replace.` : 'gsk_…'),
     chatModel: 'Answer model',
     visionModel: 'Picture model',
@@ -107,19 +107,22 @@ const TEXT = {
     parallel: 'Accounts running at once',
     showWindow: 'Show the browser window (for troubleshooting)',
     save: 'Save',
-    testKey: 'Test keys',
+    testKey: 'Test key',
     close: 'Close',
     saved: 'Saved.',
-    keyWorks: 'Keys and models work.',
-    noKey: 'Add a Groq key in settings (⚙). Tests with audio, pictures or passages need it.',
+    keyWorks: 'Your key works.',
+    help: 'Help',
+    howKey: 'How do I get one?',
+    advanced: 'Advanced (you can leave these alone)',
+    e_limit: (m) => `The free Groq limit is used up. Try again in about ${m} min.`,
+    e_key: 'Your Groq key does not work. Paste a new one in ⚙.',
+    e_nokey: 'Add your free Groq key in ⚙ first.',
+    e_net: 'The internet dropped. Check it and press Start again.',
+    e_game: 'This game is not supported yet. The test was not started.',
+    e_answer: 'Could not answer a question, so the test was not started. Press Start to try again.',
+    e_pass: 'A test was not passed after 2 tries. Press Start to try again.',
+    noKey: 'Add your free Groq key first: press ⚙.',
     offline: 'The manager is not running. Start it again with start.bat.',
-    getTitle: 'Get the app',
-    getText: 'The app runs on your own PC, so your IOE password never passes through anyone’s server.',
-    step1: 'Install Node.js 22 or newer from nodejs.org.',
-    step2: 'Download the app and unzip it.',
-    step3: 'Double-click start.bat. A page opens; sign in there.',
-    download: 'Download the app',
-    source: 'Source code',
   },
   vi: {
     unofficial: 'không chính thức',
@@ -151,7 +154,7 @@ const TEXT = {
     phase_done: 'hoàn thành',
     phase_stopped: 'đã dừng',
     phase_error: 'lỗi',
-    step_browser: 'Đang mở trình duyệt ẩn…',
+    step_browser: 'Đang chuẩn bị…',
     step_ioe: 'Đang kết nối IOE…',
     step_typing: 'Đang đăng nhập…',
     step_waiting: 'Đang chờ IOE…',
@@ -161,7 +164,7 @@ const TEXT = {
     tracking: (who, n) => `Theo dõi: ${who} · vòng ${n ?? '?'}`,
     test: (n) => `Bài ${n}/4`,
     t_todo: 'chờ',
-    t_solving: 'đang tìm đáp án',
+    t_solving: 'đang nghĩ…',
     t_answering: (a, b) => `đang trả lời ${a}/${b}`,
     t_done: (s) => `đã xong (${s ?? '?'}đ)`,
     t_failed: 'lỗi',
@@ -181,7 +184,7 @@ const TEXT = {
     state_open: 'đang mở',
     state_locked: 'chưa mở',
     export: 'Xuất CSV',
-    log: 'Nhật ký hệ thống',
+    log: 'Chi tiết (khi có lỗi)',
     signedIn: 'ĐĂNG NHẬP THÀNH CÔNG! ✅',
     addTitle: 'Thêm tài khoản',
     single: 'Một tài khoản',
@@ -196,7 +199,7 @@ const TEXT = {
     badLine: (n) => `Dòng ${n} không đúng dạng tentaikhoan|matkhau.`,
     nothing: 'Nhập tên đăng nhập và mật khẩu.',
     settings: 'Cài đặt',
-    groqKeys: 'Khoá API Groq (mỗi dòng một khoá, nhiều khoá đỡ bị giới hạn)',
+    groqKeys: 'Khoá Groq miễn phí của bạn',
     keysSaved: (n) => (n ? `Đã lưu ${n} khoá. Nhập để thay.` : 'gsk_…'),
     chatModel: 'Model trả lời',
     visionModel: 'Model xem ảnh',
@@ -218,16 +221,19 @@ const TEXT = {
     testKey: 'Kiểm tra khoá',
     close: 'Đóng',
     saved: 'Đã lưu.',
-    keyWorks: 'Khoá và model đều hoạt động.',
-    noKey: 'Thêm khoá Groq trong cài đặt (⚙). Bài nghe, bài ảnh và đoạn văn cần khoá này.',
+    keyWorks: 'Khoá dùng được.',
+    help: 'Hướng dẫn',
+    howKey: 'Lấy khoá ở đâu?',
+    advanced: 'Nâng cao (không cần chỉnh)',
+    e_limit: (m) => `Hết lượt Groq miễn phí. Thử lại sau khoảng ${m} phút.`,
+    e_key: 'Khoá Groq không dùng được. Dán khoá mới trong ⚙.',
+    e_nokey: 'Hãy thêm khoá Groq miễn phí trong ⚙.',
+    e_net: 'Mất mạng. Kiểm tra mạng rồi bấm Chạy lại.',
+    e_game: 'Trò chơi này chưa hỗ trợ. Bài chưa bị bắt đầu.',
+    e_answer: 'Có câu chưa trả lời được nên bài chưa bắt đầu. Bấm Chạy để thử lại.',
+    e_pass: 'Có bài chưa đạt sau 2 lần. Bấm Chạy để thử lại.',
+    noKey: 'Hãy thêm khoá Groq miễn phí trước: bấm ⚙.',
     offline: 'Ứng dụng chưa chạy. Mở lại bằng start.bat.',
-    getTitle: 'Tải ứng dụng',
-    getText: 'Ứng dụng chạy trên máy của bạn, nên mật khẩu IOE không đi qua máy chủ của ai cả.',
-    step1: 'Cài Node.js 22 trở lên từ nodejs.org.',
-    step2: 'Tải ứng dụng về và giải nén.',
-    step3: 'Nhấp đúp start.bat. Trang web mở ra, đăng nhập ở đó.',
-    download: 'Tải ứng dụng',
-    source: 'Mã nguồn',
   },
 };
 
@@ -253,6 +259,23 @@ const t = (key, ...args) => {
 };
 
 const $ = (id) => document.getElementById(id);
+
+// Everyday words for the errors people meet. The details box keeps the exact message.
+function friendly(message) {
+  const limit = /groq rate limit.*?about (\d+) min/.exec(message);
+  if (limit) return t('e_limit', limit[1]);
+  const known = [
+    [/groq 401|invalid api key/i, 'e_key'],
+    [/add your groq key|no groq key/i, 'e_nokey'],
+    [/fetch failed|failed to fetch/i, 'e_net'],
+    [/is not mapped|is not handled/i, 'e_game'],
+    [/no valid answer/i, 'e_answer'],
+    [/not passed/i, 'e_pass'],
+  ].find(([pattern]) => pattern.test(message));
+  return known ? t(known[1]) : message;
+}
+
+const guideLink = (part, text) => h('a', { href: `${GUIDE}#${part}`, target: '_blank', rel: 'noopener' }, text);
 
 function h(tag, props = {}, ...children) {
   const el = document.createElement(tag);
@@ -320,7 +343,7 @@ async function post(path, body = {}) {
       body: JSON.stringify(body),
     });
     if (!res.ok) {
-      toast((await res.json()).error);
+      toast(friendly((await res.json()).error));
       return false;
     }
   } catch {
@@ -401,7 +424,7 @@ function accountCard(account) {
       : t('notYet')),
     h('div', { class: 'bar-row' }, h('div', { class: 'progress' }, bar), h('span', { class: 'muted small' }, `${share}%`)),
     account.step ? h('div', { class: 'status-line small' }, h('div', { class: 'spinner' }), t(`step_${account.step}`)) : null,
-    account.message ? h('div', { class: FILTERS.errors(account) ? 'error-text small' : 'muted small' }, account.message) : null,
+    account.message ? h('div', { class: FILTERS.errors(account) ? 'error-text small' : 'muted small' }, friendly(account.message)) : null,
     h('div', { class: 'actions' },
       busy
         ? button(t('stop'), () => post('/api/stop', { usernames: [account.username] }), { class: 'danger', disabled: !['signing-in', 'waiting', 'running'].includes(account.phase) })
@@ -586,15 +609,17 @@ function openSettings() {
   },
   h('h2', {}, t('settings')),
   h('label', {}, t('groqKeys'), keys),
+  guideLink('groq', t('howKey')),
   h('label', { class: 'check' }, autoRecord, t('autoRecord')),
   h('div', { class: 'notice' }, t('lockWarning')),
+  h('details', { class: 'advanced' }, h('summary', {}, t('advanced')),
   h('div', { class: 'pair' }, h('label', {}, t('roundsPerRun'), rounds), h('label', {}, t('parallel'), parallel)),
   h('fieldset', {}, h('legend', {}, t('timing')),
     TIMING_TYPES.map((type) => h('div', { class: 'range' }, h('span', {}, t(`type_${type}`)), timing[type][0], h('span', {}, '–'), timing[type][1]))),
   h('label', {}, t('chatModel'), chatModel),
   h('label', {}, t('visionModel'), visionModel),
   h('label', {}, t('sttModel'), sttModel),
-  h('label', { class: 'check' }, showWindow, t('showWindow')),
+  h('label', { class: 'check' }, showWindow, t('showWindow'))),
   h('div', { class: 'actions' },
     h('button', { type: 'submit' }, t('save')),
     button(t('testKey'), async () => {
@@ -605,16 +630,6 @@ function openSettings() {
 }
 
 /* ---------- shell ---------- */
-
-function downloadCard() {
-  return h('section', { class: 'card download' },
-    h('h2', {}, t('getTitle')),
-    h('p', {}, t('getText')),
-    h('ol', {}, h('li', {}, t('step1')), h('li', {}, t('step2')), h('li', {}, t('step3'))),
-    h('div', { class: 'actions' },
-      h('a', { class: 'button-link', href: `${REPO}/archive/refs/heads/main.zip` }, t('download')),
-      h('a', { href: REPO }, t('source'))));
-}
 
 function buildManager() {
   const search = h('input', { type: 'text', class: 'search', placeholder: t('search'), value: query, oninput: (event) => { query = event.target.value; render(); } });
@@ -627,7 +642,7 @@ function buildManager() {
   const historyHost = h('div', {});
   const historyBox = h('details', { class: 'card' }, h('summary', {}, t('history')), historyHost);
   const logBox = h('pre', {});
-  const log = h('section', { class: 'card' }, h('h2', {}, t('log')), logBox);
+  const log = h('details', { class: 'card' }, h('summary', {}, t('log')), logBox);
   const bar = h('div', { class: 'bottom' });
 
   $('main').replaceChildren(
@@ -640,7 +655,7 @@ function buildManager() {
     const account = trackedAccount();
     heading.textContent = `${t('accounts')} (${state.accounts.length})`;
 
-    patch(notice, [state.settings.keyCount > 0], () => (state.settings.keyCount ? null : h('div', { class: 'notice' }, t('noKey'))));
+    patch(notice, [state.settings.keyCount > 0], () => (state.settings.keyCount ? null : h('div', { class: 'notice' }, t('noKey'), ' ', guideLink('groq', t('howKey')))));
 
     patch(chips, [filter, Object.values(FILTERS).map((test) => state.accounts.filter(test).length)], () => Object.entries(FILTERS)
       .map(([name, test]) => button(`${t(`filter_${name}`)} (${state.accounts.filter(test).length})`,
@@ -689,15 +704,11 @@ function drawChrome() {
   document.documentElement.lang = lang;
   $('unofficial').textContent = t('unofficial');
   $('langButton').textContent = lang === 'vi' ? 'EN' : 'VI';
-  $('settingsButton').hidden = HOSTED;
+  $('helpLink').textContent = `? ${t('help')}`;
 }
 
 function render() {
   drawChrome();
-  if (HOSTED) {
-    $('main').replaceChildren(downloadCard());
-    return;
-  }
   if (!state) return;
   for (const account of state.accounts) {
     if (previous.get(account.username) === 'signing-in' && account.phase === 'ready') toast(`${title(account)}: ${t('signedIn')}`);
@@ -737,7 +748,7 @@ $('langButton').addEventListener('click', () => {
 $('settingsButton').addEventListener('click', () => state && openSettings());
 
 if (HOSTED) {
-  render();
+  location.replace('guide.html');
 } else {
   poll();
   setInterval(poll, 1500);

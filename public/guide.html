@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; frame-src https://www.youtube-nocookie.com; base-uri 'none'">
+<title>IOE Manager · Hướng dẫn / How to start</title>
+<meta name="description" content="Four steps to run IOE Manager (unofficial) on a Windows PC.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%232563eb'/%3E%3Cpath d='M8 22l6-12 4 8 2-4 4 8z' fill='white'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="guide.css">
+<script type="module" src="guide.js"></script>
+</head>
+<body class="guide">
+<header class="top">
+  <div class="brand">
+    <span class="logo" aria-hidden="true">▲</span>
+    <span>IOE Manager</span>
+    <span class="tag"><span lang="vi">không chính thức</span><span lang="en">unofficial</span></span>
+  </div>
+  <div class="tools">
+    <button type="button" id="langButton" class="ghost" aria-label="Language">EN</button>
+    <button type="button" id="themeButton" class="ghost" aria-label="Theme">◐</button>
+  </div>
+</header>
+
+<main>
+  <section class="hero">
+    <h1><span lang="vi">Tự luyện IOE chạy giúp bạn</span><span lang="en">IOE self-practice, done for you</span></h1>
+    <p><span lang="vi">Làm theo 4 bước dưới đây. Bạn cần máy tính Windows 10 hoặc 11, mạng internet và tài khoản IOE của chính bạn.</span>
+       <span lang="en">Follow the 4 steps below. You need a Windows 10 or 11 computer, internet, and your own IOE account.</span></p>
+    <nav class="jump">
+      <a href="#node">1. Node.js</a>
+      <a href="#app"><span lang="vi">2. Tải app</span><span lang="en">2. Get the app</span></a>
+      <a href="#groq"><span lang="vi">3. Khoá Groq</span><span lang="en">3. Groq key</span></a>
+      <a href="#start"><span lang="vi">4. Chạy</span><span lang="en">4. Start</span></a>
+    </nav>
+  </section>
+
+  <section class="card warn">
+    <h2><span lang="vi">Đọc trước khi làm</span><span lang="en">Read this first</span></h2>
+    <ul>
+      <li><span lang="vi">Đây không phải app của IOE. IOE có thể khoá tài khoản hoặc huỷ kết quả nếu phát hiện dùng công cụ tự động.</span>
+          <span lang="en">This is not made by IOE. IOE may lock your account or cancel results if it finds you use an automatic tool.</span></li>
+      <li><span lang="vi">Điều khoản của Groq (bước 3) yêu cầu <b>từ 18 tuổi trở lên</b>. Chưa đủ 18 thì hãy hỏi bố mẹ trước.</span>
+          <span lang="en">Groq's terms (step 3) require you to be <b>18 or older</b>. If you are younger, talk to a parent first.</span></li>
+      <li><span lang="vi">Chỉ dùng cho tài khoản của bạn. Đừng gửi mật khẩu cho ai.</span>
+          <span lang="en">Use it for your own account only. Never send your password to anyone.</span></li>
+    </ul>
+  </section>
+
+  <section class="card step" id="node">
+    <h2><span class="num">1</span> <span lang="vi">Cài Node.js</span><span lang="en">Install Node.js</span></h2>
+    <p><span lang="vi">Node.js là phần mềm miễn phí giúp app chạy được.</span><span lang="en">Node.js is a free program the app needs to run.</span></p>
+    <ol>
+      <li><span lang="vi">Mở trang tải bằng nút bên dưới.</span><span lang="en">Open the download page with the button below.</span></li>
+      <li><span lang="vi">Chọn bản <b>LTS</b>, rồi bấm <b>Windows Installer (.msi)</b>.</span><span lang="en">Pick the <b>LTS</b> version, then press <b>Windows Installer (.msi)</b>.</span></li>
+      <li><span lang="vi">Mở file vừa tải, bấm <b>Next</b> đến khi thấy <b>Finish</b>.</span><span lang="en">Open the downloaded file and press <b>Next</b> until you see <b>Finish</b>.</span></li>
+    </ol>
+    <a class="button-link" href="https://nodejs.org/en/download" target="_blank" rel="noopener"><span lang="vi">Mở trang tải Node.js</span><span lang="en">Open the Node.js download page</span></a>
+    <figure>
+      <div class="video"><iframe src="https://www.youtube-nocookie.com/embed/DvfbWwfF1aU" title="How to install Node.js in Windows 11" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe></div>
+      <figcaption><span lang="vi">Video tiếng Anh của CS CORNER Sunita Rai (gần 4 phút).</span><span lang="en">Video by CS CORNER Sunita Rai (under 4 minutes).</span>
+        <a href="https://www.youtube.com/watch?v=DvfbWwfF1aU" target="_blank" rel="noopener">YouTube</a></figcaption>
+    </figure>
+  </section>
+
+  <section class="card step" id="app">
+    <h2><span class="num">2</span> <span lang="vi">Tải app và mở</span><span lang="en">Download the app and open it</span></h2>
+    <ol>
+      <li><span lang="vi">Bấm nút tải bên dưới.</span><span lang="en">Press the download button below.</span></li>
+      <li><span lang="vi">Nhấp chuột phải vào file <b>ioe-main.zip</b>, chọn <b>Extract All</b> (Giải nén).</span><span lang="en">Right-click <b>ioe-main.zip</b> and choose <b>Extract All</b>.</span></li>
+      <li><span lang="vi">Mở thư mục vừa giải nén, nhấp đúp <b>start.bat</b>. Nếu Windows hỏi, chỉ chạy khi bạn tải file từ chính trang này.</span><span lang="en">Open the new folder and double-click <b>start.bat</b>. If Windows asks, run it only if you downloaded it from this page.</span></li>
+      <li><span lang="vi">Một cửa sổ đen hiện ra (cứ để nguyên, đừng tắt) và app mở trong trình duyệt.</span><span lang="en">A black window appears (leave it open) and the app opens in your browser.</span></li>
+    </ol>
+    <a class="button-link" href="https://github.com/messenger-co/ioe/archive/refs/heads/main.zip"><span lang="vi">⬇ Tải app</span><span lang="en">⬇ Download the app</span></a>
+  </section>
+
+  <section class="card step" id="groq">
+    <h2><span class="num">3</span> <span lang="vi">Lấy khoá Groq miễn phí</span><span lang="en">Get a free Groq key</span></h2>
+    <p><span lang="vi">Khoá Groq giống như mật khẩu để app hỏi AI đáp án. Nhớ: Groq yêu cầu từ 18 tuổi.</span>
+       <span lang="en">A Groq key is like a password that lets the app ask an AI for answers. Remember: Groq requires age 18+.</span></p>
+    <ol>
+      <li><span lang="vi">Mở trang Groq bằng nút bên dưới và đăng ký.</span><span lang="en">Open Groq with the button below and sign up.</span></li>
+      <li><span lang="vi">Bấm <b>Create API Key</b>, đặt tên gì cũng được.</span><span lang="en">Press <b>Create API Key</b> and give it any name.</span></li>
+      <li><span lang="vi">Bấm <b>Copy</b> ngay (khoá chỉ hiện một lần).</span><span lang="en">Press <b>Copy</b> right away (the key is shown only once).</span></li>
+      <li><span lang="vi">Trong app: bấm <b>⚙</b>, dán khoá vào, bấm <b>Kiểm tra khoá</b>.</span><span lang="en">In the app: press <b>⚙</b>, paste the key, press <b>Test key</b>.</span></li>
+    </ol>
+    <p class="notice"><span lang="vi">Đừng gửi khoá của bạn cho ai. Mỗi người tự làm khoá của mình.</span><span lang="en">Do not share your key. Everyone makes their own.</span></p>
+    <a class="button-link" href="https://console.groq.com/keys" target="_blank" rel="noopener"><span lang="vi">Mở trang khoá Groq</span><span lang="en">Open the Groq key page</span></a>
+    <figure>
+      <div class="video"><iframe src="https://www.youtube-nocookie.com/embed/X3_nJyuksqU" title="How to get a free Groq API key" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe></div>
+      <figcaption><span lang="vi">Video không có lời, chỉ cần làm theo hình. Của HalluciNOT AI.</span><span lang="en">Silent video, just copy what you see. By HalluciNOT AI.</span>
+        <a href="https://www.youtube.com/watch?v=X3_nJyuksqU" target="_blank" rel="noopener">YouTube</a></figcaption>
+    </figure>
+    <p class="muted small"><span lang="vi">Video khác, mới hơn:</span><span lang="en">Another, newer video:</span>
+      <a href="https://www.youtube.com/watch?v=1wy5RjbfniI" target="_blank" rel="noopener">How to Get Free Groq API Key (Techno Smarter)</a></p>
+  </section>
+
+  <section class="card step" id="start">
+    <h2><span class="num">4</span> <span lang="vi">Thêm tài khoản và bấm Chạy</span><span lang="en">Add your account and press Start</span></h2>
+    <ol>
+      <li><span lang="vi">Bấm <b>+ Thêm</b>, nhập tên đăng nhập và mật khẩu IOE.</span><span lang="en">Press <b>+ Add</b> and type your IOE username and password.</span></li>
+      <li><span lang="vi">Bấm <b>▶ Chạy</b> rồi để máy tự làm. Đừng tắt cửa sổ đen, đừng gập máy.</span><span lang="en">Press <b>▶ Start</b> and let it work. Do not close the black window or the laptop lid.</span></li>
+      <li><span lang="vi">App <b>chưa tự ghi kết quả</b>. Muốn tự ghi thì bật trong <b>⚙</b>, hoặc tự bấm <b>Ghi lại kết quả</b> trên IOE. Ghi rồi thì vòng đó bị khoá.</span>
+          <span lang="en">The app does <b>not record the result</b> on its own. Turn that on in <b>⚙</b>, or press <b>Ghi lại kết quả</b> on IOE yourself. A recorded round is locked.</span></li>
+    </ol>
+  </section>
+
+  <section class="card">
+    <h2><span lang="vi">Bị lỗi?</span><span lang="en">Something wrong?</span></h2>
+    <details>
+      <summary><span lang="vi">Cửa sổ đen báo cần Node.js</span><span lang="en">The black window says Node.js is required</span></summary>
+      <p><span lang="vi">Cài lại bước 1, khởi động lại máy rồi nhấp đúp start.bat.</span><span lang="en">Do step 1 again, restart the computer, then double-click start.bat.</span></p>
+    </details>
+    <details>
+      <summary><span lang="vi">Hết lượt Groq miễn phí</span><span lang="en">The free Groq limit is used up</span></summary>
+      <p><span lang="vi">Đợi số phút app báo rồi bấm Chạy lại. Gói miễn phí có giới hạn mỗi ngày.</span><span lang="en">Wait the number of minutes the app shows, then press Start again. The free plan has daily limits.</span></p>
+    </details>
+    <details>
+      <summary><span lang="vi">Trò chơi này chưa hỗ trợ</span><span lang="en">This game is not supported yet</span></summary>
+      <p><span lang="vi">Báo cho người gửi app cho bạn. Bài đó chưa bị bắt đầu, bạn tự làm trên IOE được.</span><span lang="en">Tell the person who sent you the app. That test was not started, so you can do it on IOE yourself.</span></p>
+    </details>
+  </section>
+
+  <p class="muted small foot"><a href="https://github.com/messenger-co/ioe">Source code</a></p>
+</main>
+</body>
+</html>

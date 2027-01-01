@@ -10,6 +10,8 @@ locked or results voided.
 
 ## Start
 
+Step by step with videos (Vietnamese and English): https://messenger-co.github.io/ioe/guide.html
+
 You need Windows with Edge (or Chrome) and [Node.js](https://nodejs.org) 22 or newer. There are
 no packages to install.
 
